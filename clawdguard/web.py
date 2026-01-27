@@ -2,6 +2,7 @@ from flask import Flask, render_template, jsonify, request
 from pathlib import Path
 from typing import Optional
 from clawdguard.scanner import Scanner
+from clawdguard.subscribers import is_valid_email, save_email
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 
@@ -67,6 +68,25 @@ def api_scan_get():
     target_path = request.args.get('path') or None
     results = run_scan(target_path)
     return jsonify(results)
+
+@app.route('/api/subscribe', methods=['POST'])
+def api_subscribe():
+    data = request.get_json() or {}
+    email = data.get('email', '').strip()
+    
+    if not email:
+        return jsonify({'status': 'error', 'message': 'Email is required'}), 400
+    
+    if not is_valid_email(email):
+        return jsonify({'status': 'error', 'message': 'Please enter a valid email address'}), 400
+    
+    scan_summary = data.get('scan_summary')
+    new_sub = save_email(email, source='web', scan_summary=scan_summary)
+    
+    if new_sub:
+        return jsonify({'status': 'subscribed', 'message': "Thanks! We'll keep you posted."})
+    else:
+        return jsonify({'status': 'exists', 'message': "You're already subscribed!"})
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClawdGuard - Security Scanner</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>ClawdGuard</h1>
+            <p class="subtitle">Security Scanner for Clawdbot</p>
+        </header>
+
+        <div class="scan-controls">
+            <div class="input-group">
+                <label for="path">Target Path:</label>
+                <input type="text" id="path" placeholder="~/.clawdbot (default)">
+            </div>
+            <button id="scanBtn" onclick="runScan()">Run Security Scan</button>
+        </div>
+
+        <div id="loading" class="loading hidden">
+            <div class="spinner"></div>
+            <p>Scanning for vulnerabilities...</p>
+        </div>
+
+        <div id="results" class="results hidden">
+            <div class="status-banner" id="statusBanner">
+                <span class="status-icon" id="statusIcon"></span>
+                <span class="status-text" id="statusText"></span>
+            </div>
+
+            <div class="summary" id="summary"></div>
+
+            <div class="findings-section">
+                <h2>Security Findings</h2>
+                <div id="findings"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function runScan() {
+            const pathInput = document.getElementById('path');
+            const loading = document.getElementById('loading');
+            const results = document.getElementById('results');
+            const scanBtn = document.getElementById('scanBtn');
+
+            loading.classList.remove('hidden');
+            results.classList.add('hidden');
+            scanBtn.disabled = true;
+
+            try {
+                const response = await fetch('/api/scan', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: pathInput.value || null })
+                });
+
+                const data = await response.json();
+                displayResults(data);
+            } catch (error) {
+                alert('Error running scan: ' + error.message);
+            } finally {
+                loading.classList.add('hidden');
+                scanBtn.disabled = false;
+            }
+        }
+
+        function displayResults(data) {
+            const results = document.getElementById('results');
+            const statusBanner = document.getElementById('statusBanner');
+            const statusIcon = document.getElementById('statusIcon');
+            const statusText = document.getElementById('statusText');
+            const summary = document.getElementById('summary');
+            const findings = document.getElementById('findings');
+
+            statusBanner.className = 'status-banner ' + (data.status === 'PASS' ? 'pass' : 'fail');
+            statusIcon.textContent = data.status === 'PASS' ? '✓' : '✗';
+            statusText.textContent = data.status === 'PASS' 
+                ? 'No critical security issues found' 
+                : 'Security issues detected';
+
+            summary.innerHTML = `
+                <div class="summary-cards">
+                    <div class="summary-card critical">
+                        <span class="count">${data.counts.critical}</span>
+                        <span class="label">Critical</span>
+                    </div>
+                    <div class="summary-card high">
+                        <span class="count">${data.counts.high}</span>
+                        <span class="label">High</span>
+                    </div>
+                    <div class="summary-card medium">
+                        <span class="count">${data.counts.medium}</span>
+                        <span class="label">Medium</span>
+                    </div>
+                    <div class="summary-card low">
+                        <span class="count">${data.counts.low}</span>
+                        <span class="label">Low</span>
+                    </div>
+                    <div class="summary-card passed">
+                        <span class="count">${data.counts.passed}</span>
+                        <span class="label">Passed</span>
+                    </div>
+                    <div class="summary-card skipped">
+                        <span class="count">${data.counts.skipped}</span>
+                        <span class="label">Skipped</span>
+                    </div>
+                </div>
+                <p class="target-path">Scanned: ${data.target_path}</p>
+            `;
+
+            findings.innerHTML = data.findings.map(finding => `
+                <div class="finding ${finding.passed ? 'passed' : (finding.skipped ? 'skipped' : finding.severity)}">
+                    <div class="finding-header">
+                        <span class="severity-badge ${finding.severity}">${finding.severity.toUpperCase()}</span>
+                        <span class="finding-title">${finding.title}</span>
+                        ${finding.passed ? '<span class="status-badge pass">PASSED</span>' : ''}
+                        ${finding.skipped ? '<span class="status-badge skip">SKIPPED</span>' : ''}
+                    </div>
+                    <p class="finding-description">${finding.description}</p>
+                    ${finding.recommendation ? `<p class="finding-recommendation"><strong>Fix:</strong> ${finding.recommendation}</p>` : ''}
+                </div>
+            `).join('');
+
+            results.classList.remove('hidden');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            runScan();
+        });
+    </script>
+</body>
+</html>

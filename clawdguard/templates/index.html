@@ -34,6 +34,19 @@
 
             <div class="summary" id="summary"></div>
 
+            <div id="emailCapture" class="email-capture">
+                <div class="email-capture-header">
+                    <span class="email-icon">🔔</span>
+                    <span>Get notified about new Clawdbot security threats</span>
+                </div>
+                <form id="subscribeForm" class="subscribe-form">
+                    <input type="email" id="emailInput" placeholder="you@example.com" required>
+                    <button type="submit" id="subscribeBtn">Subscribe</button>
+                </form>
+                <p class="email-note">No spam. Just security updates.</p>
+                <div id="subscribeStatus" class="subscribe-status hidden"></div>
+            </div>
+
             <div class="findings-section">
                 <h2>Security Findings</h2>
                 <div id="findings"></div>
@@ -42,6 +55,8 @@
     </div>
 
     <script>
+        let currentScanData = null;
+
         async function runScan() {
             const pathInput = document.getElementById('path');
             const loading = document.getElementById('loading');
@@ -60,6 +75,7 @@
                 });
 
                 const data = await response.json();
+                currentScanData = data;
                 displayResults(data);
             } catch (error) {
                 alert('Error running scan: ' + error.message);
@@ -126,8 +142,59 @@
                 </div>
             `).join('');
 
+            document.getElementById('emailCapture').classList.remove('hidden');
+            document.getElementById('subscribeForm').classList.remove('hidden');
+            document.getElementById('subscribeStatus').classList.add('hidden');
+
             results.classList.remove('hidden');
         }
+
+        document.getElementById('subscribeForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const emailInput = document.getElementById('emailInput');
+            const subscribeBtn = document.getElementById('subscribeBtn');
+            const subscribeStatus = document.getElementById('subscribeStatus');
+            const subscribeForm = document.getElementById('subscribeForm');
+            
+            const email = emailInput.value.trim();
+            if (!email) return;
+            
+            subscribeBtn.disabled = true;
+            subscribeBtn.textContent = 'Subscribing...';
+            
+            try {
+                const response = await fetch('/api/subscribe', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        email: email,
+                        scan_summary: currentScanData ? currentScanData.counts : null
+                    })
+                });
+                
+                const data = await response.json();
+                
+                subscribeForm.classList.add('hidden');
+                subscribeStatus.classList.remove('hidden');
+                
+                if (data.status === 'subscribed' || data.status === 'exists') {
+                    subscribeStatus.className = 'subscribe-status success';
+                    subscribeStatus.textContent = data.message;
+                } else {
+                    subscribeStatus.className = 'subscribe-status error';
+                    subscribeStatus.textContent = data.message;
+                    subscribeForm.classList.remove('hidden');
+                }
+            } catch (error) {
+                subscribeStatus.classList.remove('hidden');
+                subscribeStatus.className = 'subscribe-status error';
+                subscribeStatus.textContent = 'Error subscribing. Please try again.';
+            } finally {
+                subscribeBtn.disabled = false;
+                subscribeBtn.textContent = 'Subscribe';
+            }
+        });
 
         document.addEventListener('DOMContentLoaded', () => {
             runScan();

@@ -1,153 +1,88 @@
 # ClawdGuard
 
-A security scanner for Clawdbot installations. ClawdGuard scans your Clawdbot configuration for common security vulnerabilities and misconfigurations, helping you secure your AI agent setup before attackers can exploit it.
+Security scanner for [Clawdbot](https://github.com/clawdbot/clawdbot). Finds misconfigurations and vulnerabilities in your Clawdbot installation before attackers do.
+
+## Why?
+
+Clawdbot gives AI agents full system access: shell commands, file system, API calls. That's powerful, but dangerous if misconfigured. We've seen hundreds of exposed Clawdbot instances with plaintext API keys, no authentication, and world-readable configs.
+
+ClawdGuard scans your installation in seconds and tells you what to fix.
 
 ## Quick Start
 
 ```bash
-# Install
 pip install clawdguard
-
-# Run a scan
 clawdguard scan
 ```
 
-## Features
-
-ClawdGuard checks for 10 common security issues:
-
-| Check | Severity | Description |
-|-------|----------|-------------|
-| Exposed Gateway | Critical | Gateway bound to 0.0.0.0 instead of 127.0.0.1 |
-| No Authentication | Critical | Gateway has no authentication configured |
-| Plaintext Credentials | Critical | API keys or tokens stored in plaintext |
-| World-Readable Config | High | Config files readable by all users |
-| World-Readable Memory | High | Memory/context files readable by all users |
-| No TLS/SSL | High | Gateway not using TLS encryption |
-| Permissive Tools | Medium | Dangerous tools enabled without restrictions |
-| No Rate Limiting | Medium | No rate limiting configured on gateway |
-| Exposed Logs | Medium | Log files may contain sensitive data |
-| Default Port | Low | Using default port 18789 which is easily scannable |
-
-## Usage
+Or scan a specific path:
 
 ```bash
-# Basic scan (uses ~/.clawdbot by default)
-clawdguard scan
-
-# Scan a specific directory
-clawdguard scan --path /home/user/.clawdbot
-
-# Output as JSON
-clawdguard scan --json
-
-# Save report to file
-clawdguard scan --output report.json
-
-# Only show critical and high severity issues
-clawdguard scan --min-severity high
-
-# Verbose mode with detailed evidence
-clawdguard scan -v
-
-# Show version
-clawdguard --version
+clawdguard scan --path ~/.clawdbot
 ```
 
-## Example Output
+## What It Checks
+
+|Check                |Severity|Description                                       |
+|---------------------|--------|--------------------------------------------------|
+|Exposed Gateway      |Critical|Gateway bound to 0.0.0.0 (accessible from network)|
+|No Authentication    |Critical|Gateway has no auth configured                    |
+|Plaintext Credentials|Critical|API keys/tokens in config files                   |
+|World-Readable Config|High    |Config files readable by all users                |
+|World-Readable Memory|High    |Memory/context files exposed                      |
+|No TLS/SSL           |High    |Gateway not using encryption                      |
+|Permissive Tools     |Medium  |Dangerous tools enabled without restrictions      |
+|No Rate Limiting     |Medium  |No rate limiting on gateway                       |
+|Exposed Logs         |Medium  |Log files with sensitive data accessible          |
+|Default Port         |Low     |Using easily-scannable default port               |
+
+## Output
+
+Terminal output with severity-colored findings and fix recommendations:
 
 ```
-+-------------------------------------------------------------+
-|                    ClawdGuard Scanner v0.1                   |
-|              Security Scanner for Clawdbot                   |
-+-------------------------------------------------------------+
-
-Scanning: /home/user/.clawdbot
+╭─────────────────────────────────────────────────────────────╮
+│                    ClawdGuard Scanner v0.1                   │
+╰─────────────────────────────────────────────────────────────╯
 
 [CRITICAL] Exposed Gateway
-  - Gateway bound to 0.0.0.0 - accessible from any network
-  - Fix: Set gateway.host to '127.0.0.1' in config.yaml
+  └─ Gateway bound to 0.0.0.0
+  └─ Fix: Set gateway.host to '127.0.0.1' in config.yaml
 
-[CRITICAL] Plaintext Credentials
-  - Found 3 API keys in credentials.json
-  - Fix: Use environment variables or a secrets manager
+[CRITICAL] Plaintext Credentials  
+  └─ Found 3 API keys in credentials.json
+  └─ Fix: Use environment variables
 
-[HIGH] World-Readable Config
-  - config.yaml has permissions 644 (should be 600)
-  - Fix: Run chmod 600 ~/.clawdbot/config.yaml
-
---------------------------------------------------------------
-
-Summary:
-  Critical: 2
-  High: 1
-  Medium: 0
-  Low: 0
-  Passed: 7
-
-Overall: FAIL - Critical issues found
+Summary: 2 Critical, 1 High, 1 Medium, 0 Low
 ```
 
-## JSON Output
-
-Use `--json` or `--output report.json` for machine-readable output:
-
-```json
-{
-  "scanner_version": "0.1.0",
-  "scan_timestamp": "2025-01-27T14:30:00Z",
-  "target_path": "/home/user/.clawdbot",
-  "summary": {
-    "total_checks": 10,
-    "critical": 2,
-    "high": 1,
-    "medium": 0,
-    "low": 0,
-    "passed": 7,
-    "overall_status": "FAIL"
-  },
-  "findings": [...]
-}
-```
-
-## Exit Codes
-
-- `0` - Scan passed or only low/medium severity issues found
-- `1` - Critical or high severity issues found
-
-## Development
+## JSON Export
 
 ```bash
-# Clone the repository
-git clone https://github.com/w1123581321345589/clawdguard.git
-cd clawdguard
-
-# Install with dev dependencies
-pip install -e ".[dev]"
-
-# Run tests
-pytest
+clawdguard scan --json > report.json
 ```
 
-## Web Interface
+## Web Dashboard
 
-ClawdGuard also includes a web dashboard for browser-based scanning:
+ClawdGuard includes a web dashboard for browser-based scanning:
 
 ```bash
-python -m clawdguard.web
+clawdguard web
 ```
 
-Then open http://localhost:5000 in your browser.
+Then open http://localhost:8000
+
+## Coming Soon
+
+- Real-time activity monitoring
+- Policy engine (block dangerous commands)
+- Slack/email alerts
+- Multi-agent support
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Issues and PRs welcome. This is early software.
 
 ## License
 
-MIT License - see LICENSE file for details.
-
-## Links
-
-- [GitHub Repository](https://github.com/w1123581321345589/clawdguard)
-- [Report Issues](https://github.com/w1123581321345589/clawdguard/issues)
+MIT

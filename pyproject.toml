@@ -1,0 +1,61 @@
+[project]
+name = "clawdguard"
+version = "0.1.0"
+description = "Security scanner for Clawdbot installations"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [
+    { name = "ClawdGuard Team" }
+]
+keywords = ["security", "clawdbot", "ai-agent", "scanner"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+]
+dependencies = [
+    "flask>=3.1.2",
+    "pydantic>=2.12.5",
+    "pytest>=9.0.2",
+    "pyyaml>=6.0.3",
+    "requests>=2.32.5",
+    "rich>=14.3.1",
+    "typer>=0.21.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+]
+
+[project.scripts]
+clawdguard = "clawdguard.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/clawdguard/clawdguard"
+Documentation = "https://github.com/clawdguard/clawdguard#readme"
+Repository = "https://github.com/clawdguard/clawdguard"
+Issues = "https://github.com/clawdguard/clawdguard/issues"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["clawdguard"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100

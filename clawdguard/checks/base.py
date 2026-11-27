@@ -53,11 +53,12 @@ class BaseCheck(ABC):
         description: str,
         evidence: Evidence | None = None,
         remediation: str | None = None,
+        severity: Severity | None = None,
     ) -> CheckResult:
         return CheckResult(
             id=self.id,
             name=self.name,
-            severity=self.severity,
+            severity=severity or self.severity,
             status=status,
             description=description,
             evidence=evidence,

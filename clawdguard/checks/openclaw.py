@@ -1,7 +1,7 @@
 """Checks for real Clawdbot, Moltbot and OpenClaw installs.
 
-Each check corresponds to a finding in the platform's own security audit
-(src/security/audit.ts), noted on the class, so results are easy to cross-check.
+Most checks correspond to a finding in the platform's own security audit
+(src/security/audit*.ts), noted on the class, so results are easy to cross-check.
 Built-in "critical" maps to CRITICAL and "warn" maps to MEDIUM.
 """
 
@@ -40,6 +40,51 @@ def _bind(install: Install) -> str:
 
 def _is_exposed(install: Install) -> bool:
     return _bind(install) not in LOOPBACK_BINDS
+
+
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _on_network(install: Install) -> bool:
+    """True when the gateway listens on a LAN-reachable address.
+
+    "auto" resolves to loopback whenever loopback exists, and "tailnet" traffic is
+    already encrypted by Tailscale, so neither needs TLS from the gateway itself.
+    """
+    bind = _bind(install)
+    if bind == "lan":
+        return True
+    if bind == "custom":
+        host = _gateway(install).get("customBindHost")
+        host = host.strip() if isinstance(host, str) else ""
+        return host not in LOOPBACK_HOSTS and not host.startswith("127.")
+    return False
+
+
+def _explicit_auth_mode(install: Install) -> str | None:
+    mode = _section(_gateway(install), "auth").get("mode")
+    return mode if isinstance(mode, str) and mode else None
+
+
+def _has_shared_secret(install: Install, auth: "inst.GatewayAuth") -> bool:
+    """Mirror hasSharedSecret in src/security/audit-gateway-config.ts."""
+    token_set = bool(auth.token) or auth.token_source == "secretref"
+    password_set = bool(auth.password) or auth.password_source == "secretref"
+    explicit = _explicit_auth_mode(install)
+    if explicit == "token":
+        return token_set
+    if explicit == "password":
+        return password_set
+    if explicit in ("none", "trusted-proxy"):
+        return False
+    return token_set or password_set
+
+
+def _has_gateway_auth(install: Install, auth: "inst.GatewayAuth") -> bool:
+    return (
+        _has_shared_secret(install, auth)
+        or (_explicit_auth_mode(install) or auth.mode) == "trusted-proxy"
+    )
 
 
 def _mode_bits(path: Path) -> int | None:
@@ -116,10 +161,10 @@ class ExposedGatewayCheck(ConfigInstallCheck):
         bind = _bind(install)
         auth = inst.resolve_gateway_auth(install)
 
-        if _is_exposed(install) and auth.mode == "none":
+        if _is_exposed(install) and not _has_gateway_auth(install, auth):
             return self.make_result(
                 status="fail",
-                description=f'gateway.bind is "{bind}" and no token or password is configured',
+                description=f'gateway.bind is "{bind}" and no token or password is set',
                 evidence=Evidence(
                     file=_config_name(install),
                     value=f"gateway.bind: {bind}",
@@ -249,7 +294,10 @@ class PlaintextCredentialsCheck(ConfigInstallCheck):
             return self.make_result(
                 status="fail",
                 description=f"Found {len(keys)} API key(s) in the config file",
-                evidence=Evidence(file=_config_name(install), details=f"Key types: {names}"),
+                evidence=Evidence(
+                    file=_config_name(install),
+                    details=f"Key types: {names}. ClawdGuard's own rule; the built-in audit has no API key check",
+                ),
             )
 
         if password_in_config:
@@ -257,7 +305,10 @@ class PlaintextCredentialsCheck(ConfigInstallCheck):
                 status="fail",
                 severity=Severity.MEDIUM,
                 description="Gateway password is stored in the config file",
-                evidence=Evidence(file=_config_name(install), details="gateway.auth.password"),
+                evidence=Evidence(
+                    file=_config_name(install),
+                    details="gateway.auth.password (built-in: config.secrets.gateway_password_in_config)",
+                ),
                 remediation="Set the gateway password with an environment variable instead",
             )
 
@@ -277,15 +328,20 @@ class NoTLSCheck(ConfigInstallCheck):
         tls_on = _section(gateway, "tls").get("enabled") is True
         serve = _section(gateway, "tailscale").get("mode") == "serve"
 
-        if _is_exposed(install) and not tls_on and not serve:
+        if _on_network(install) and not tls_on and not serve:
             return self.make_result(
                 status="fail",
                 description=f'gateway.bind is "{_bind(install)}" without TLS',
                 evidence=Evidence(file=_config_name(install), details="gateway.tls.enabled is off"),
             )
 
-        if not _is_exposed(install):
-            return self.make_result(status="pass", description="Loopback only, TLS not needed")
+        if not _on_network(install):
+            bind = _bind(install)
+            reason = {
+                "auto": '"auto" binds to loopback when it is available',
+                "tailnet": "Tailscale encrypts tailnet traffic",
+            }.get(bind, "Loopback only, TLS not needed")
+            return self.make_result(status="pass", description=reason)
         return self.make_result(status="pass", description="Traffic to the gateway is encrypted")
 
 
@@ -376,6 +432,18 @@ class StateDirPermissionsCheck(PermissionInstallCheck):
         bits = _mode_bits(install.state_dir)
         if bits is None:
             return self.make_result(status="skip", description="State directory not found")
+
+        # fs.state_dir.symlink
+        if install.state_dir.is_symlink():
+            return self.make_result(
+                status="fail",
+                severity=Severity.MEDIUM,
+                description="State directory is a symlink",
+                evidence=Evidence(
+                    file=str(install.state_dir), details=f"Points to {install.state_dir.resolve()}"
+                ),
+                remediation="Replace the symlink with a directory you own",
+            )
 
         evidence = Evidence(file=str(install.state_dir), value=f"mode {_octal(bits)}")
         if bits & stat.S_IWOTH:
@@ -505,17 +573,107 @@ class WorldReadableMemoryCheck(PermissionInstallCheck):
         return self.make_result(status="pass", description="Memory files are private")
 
 
+# gateway.loopback_no_auth (current OpenClaw audit only)
+class LoopbackNoAuthCheck(ConfigInstallCheck):
+    id = "loopback-no-auth"
+    name = "Gateway Auth Missing on Loopback"
+    severity = Severity.CRITICAL
+    description = "Loopback gateway with the Control UI on has no auth secret"
+    remediation = "Set gateway.auth (token recommended) or turn off the Control UI"
+
+    def evaluate(self, install: Install) -> CheckResult:
+        if install.kind != "openclaw":
+            return self.make_result(
+                status="pass",
+                description=f"Not part of the {install.kind.capitalize()} audit; applies to OpenClaw",
+            )
+        if _bind(install) != "loopback":
+            return self.make_result(status="pass", description="Covered by exposed-gateway")
+
+        gateway = _gateway(install)
+        if _section(gateway, "controlUi").get("enabled") is False:
+            return self.make_result(status="pass", description="Control UI is turned off")
+
+        auth = inst.resolve_gateway_auth(install)
+        tailscale_mode = _section(gateway, "tailscale").get("mode") or "off"
+        mode = _explicit_auth_mode(install) or auth.mode
+        allow_tailscale = _section(gateway, "auth").get("allowTailscale")
+        if allow_tailscale is None:
+            allow_tailscale = tailscale_mode == "serve" and mode not in (
+                "password",
+                "trusted-proxy",
+            )
+
+        if _has_gateway_auth(install, auth) or (allow_tailscale and tailscale_mode == "serve"):
+            return self.make_result(status="pass", description="Gateway auth is set")
+
+        return self.make_result(
+            status="fail",
+            description="Gateway is on loopback with the Control UI on and no auth secret",
+            evidence=Evidence(
+                file=_config_name(install),
+                details="A reverse proxy in front of the Control UI would allow unauthenticated access",
+            ),
+        )
+
+
+# fs.auth_profiles.*
+class AuthProfilesPermissionsCheck(PermissionInstallCheck):
+    id = "auth-profiles-permissions"
+    name = "Auth Profiles Permissions"
+    severity = Severity.CRITICAL
+    description = "auth-profiles.json (API keys and OAuth tokens) can be read or changed by others"
+    remediation = "Run: chmod 600 on auth-profiles.json"
+    chmod_mode = "600"
+
+    def chmod_target(self, install: Install, result: CheckResult) -> Path | None:
+        return Path(result.evidence.file) if result.evidence and result.evidence.file else None
+
+    def evaluate(self, install: Install) -> CheckResult:
+        paths = inst.auth_profile_paths(install)
+        if not paths:
+            return self.make_result(status="skip", description="No auth-profiles.json found")
+
+        readable = None
+        for path in paths:
+            bits = _mode_bits(path)
+            if bits is None:
+                continue
+            evidence = Evidence(file=str(path), value=f"mode {_octal(bits)}")
+            if bits & (stat.S_IWGRP | stat.S_IWOTH):
+                return self.make_result(
+                    status="fail",
+                    description="Other users can change auth-profiles.json and inject credentials",
+                    evidence=evidence,
+                )
+            if readable is None and bits & (stat.S_IRGRP | stat.S_IROTH):
+                readable = evidence
+
+        if readable is not None:
+            return self.make_result(
+                status="fail",
+                severity=Severity.MEDIUM,
+                description="Other users can read auth-profiles.json",
+                evidence=readable,
+            )
+        return self.make_result(
+            status="pass", description=f"{len(paths)} auth-profiles.json file(s) are private"
+        )
+
+
 def _config_name(install: Install) -> str | None:
     return install.config_path.name if install.config_path else None
 
 
 OPENCLAW_CHECKS = [
     ExposedGatewayCheck(),
+    LoopbackNoAuthCheck(),
     PublicFunnelCheck(),
     PlaintextCredentialsCheck(),
     ConfigPermissionsCheck(),
     StateDirPermissionsCheck(),
     CredentialsPermissionsCheck(),
+    AuthProfilesPermissionsCheck(),
     NoTLSCheck(),
     WorldReadableMemoryCheck(),
     InsecureControlUiCheck(),

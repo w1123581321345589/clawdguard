@@ -45,11 +45,15 @@ When `--path` is not given, ClawdGuard looks in this order and scans the first m
 1. `$OPENCLAW_CONFIG_PATH`
 2. `$OPENCLAW_STATE_DIR`
 3. `~/.openclaw`
-4. `$CLAWDBOT_CONFIG_PATH`
-5. `$CLAWDBOT_STATE_DIR`
-6. `~/.clawdbot`
-7. `~/.moltbot`
-8. `~/.moldbot`
+4. `$MOLTBOT_CONFIG_PATH`
+5. `$MOLTBOT_STATE_DIR`
+6. `$CLAWDBOT_CONFIG_PATH`
+7. `$CLAWDBOT_STATE_DIR`
+8. `~/.clawdbot`
+9. `~/.moltbot`
+10. `~/.moldbot`
+
+A config or state directory set through one of these variables is used even if the file does not exist yet, the same way the gateway would use it.
 
 If nothing is found, it exits with code 2 and lists the places it looked.
 
@@ -57,7 +61,7 @@ If nothing is found, it exits with code 2 and lists the places it looked.
 
 ### Clawdbot, Moltbot and OpenClaw
 
-Ten of the twelve checks correspond to a check in the project's built-in security audit, so a finding here can be traced to the same rule there. The other two are ClawdGuard's own.
+Twelve of the fourteen checks correspond to a check in the project's built-in security audit, so a finding here can be traced to the same rule there. `no-tls` and `world-readable-memory` are ClawdGuard's own, as is the API-key half of `plaintext-credentials`.
 
 | ID                        | Severity          | Flags                                                                    | Built-in audit ID                          |
 |---------------------------|-------------------|--------------------------------------------------------------------------|--------------------------------------------|
@@ -67,14 +71,16 @@ Ten of the twelve checks correspond to a check in the project's built-in securit
 | `config-permissions`      | Critical / Medium | Config file writable by others or world-readable (critical); group-readable or a symlink (medium) | `fs.config.*`                              |
 | `state-dir-permissions`   | Critical / Medium | State directory world-writable (critical); group-writable or readable by others (medium) | `fs.state_dir.*`                           |
 | `credentials-permissions` | Critical / Medium | `credentials/` writable by others (critical) or readable by others (medium) | `fs.credentials_dir.*`                     |
-| `no-tls`                  | High              | Gateway reachable beyond loopback without TLS or Tailscale Serve         | none (ClawdGuard only)                     |
+| `no-tls`                  | High              | Gateway on the network (`lan`, or `custom` with a non-loopback address) without TLS or Tailscale Serve | none (ClawdGuard only)                     |
 | `world-readable-memory`   | High              | Agent memory files in the workspace readable by others                   | none (ClawdGuard only)                     |
 | `insecure-control-ui`     | Medium            | Control UI allows token auth over plain HTTP or has device auth disabled | `gateway.control_ui.insecure_auth`         |
 | `weak-gateway-token`      | Medium            | Gateway token shorter than 24 characters                                 | `gateway.token_too_short`                  |
 | `exposed-logs`            | Medium            | Log files readable by others                                             | `fs.log_file.perms_readable`               |
 | `log-redaction-off`       | Medium            | `logging.redactSensitive` set to `"off"`                                 | `logging.redact_off`                       |
+| `loopback-no-auth`        | Critical          | OpenClaw only: no gateway token or password, even on loopback            | `gateway.loopback_no_auth`                 |
+| `auth-profiles-permissions` | Critical / Medium | `auth-profiles.json` (stored API keys) writable by others (critical) or readable by others (medium) | `fs.auth_profiles.*`                       |
 
-A default install with an empty or missing config binds to loopback and passes every config check.
+A Clawdbot or Moltbot install with an empty config binds to loopback and passes. Current OpenClaw also expects a gateway token or password, even on loopback, and its own audit flags the gap as critical. If the config cannot be parsed, the scan reports the error and never counts as a pass.
 
 For the complete picture, run the built-in `openclaw security audit` as well. It covers channels, plugins and models, which ClawdGuard does not.
 

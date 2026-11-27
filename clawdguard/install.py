@@ -35,11 +35,11 @@ STATE_DIRNAMES: dict[str, InstallKind] = {
     ".clawdbot": "clawdbot",
 }
 
-# Env prefixes the gateway reads for its token/password. OpenClaw today ignores the
-# legacy CLAWDBOT_* names; the Moltbot-era builds still honored them.
+# Env prefixes the gateway reads for its token/password. Clawdbot and Moltbot builds
+# read CLAWDBOT_GATEWAY_*; OpenClaw reads only OPENCLAW_GATEWAY_*.
 AUTH_ENV_PREFIXES: dict[str, tuple[str, ...]] = {
     "openclaw": ("OPENCLAW_",),
-    "moltbot": ("OPENCLAW_", "CLAWDBOT_"),
+    "moltbot": ("CLAWDBOT_",),
     "clawdbot": ("CLAWDBOT_",),
     "legacy-yaml": (),
 }
@@ -47,13 +47,15 @@ AUTH_ENV_PREFIXES: dict[str, tuple[str, ...]] = {
 # Default rolling log locations ("<prefix>-YYYY-MM-DD.log" plus a legacy single file).
 DEFAULT_LOG_DIRS: dict[str, tuple[Path, str]] = {
     "openclaw": (Path("/tmp/openclaw"), "openclaw"),
-    "moltbot": (Path("/tmp/clawdbot"), "clawdbot"),
+    "moltbot": (Path("/tmp/moltbot"), "moltbot"),
     "clawdbot": (Path("/tmp/clawdbot"), "clawdbot"),
     "legacy-yaml": (Path("/tmp/clawdbot"), "clawdbot"),
 }
 
 AUTH_MODES = {"none", "token", "password", "trusted-proxy"}
-ENV_REF = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
+# Config values may reference env vars as ${NAME}; only uppercase names count, and
+# $${NAME} is an escape for the literal text (src/config/env-substitution.ts).
+ENV_VAR_NAME = re.compile(r"^[A-Z_][A-Z0-9_]*$")
 ENV_LINE = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
 
 
@@ -85,9 +87,13 @@ def discover(path: str | None = None, environ: Mapping[str, str] | None = None) 
     if path:
         return load_install(_expand(path, environ), environ)
 
-    for candidate, default_kind in _candidates(environ):
+    for candidate, default_kind, source in _candidates(environ):
+        if source == "config-env":
+            # The platform uses an explicit config path as is, even when the file is
+            # missing (it then runs on defaults), so the search stops here.
+            return _from_env_config_path(candidate, environ, default_kind)
         install = _load(candidate, environ, default_kind)
-        if install is not None:
+        if install is not None or source == "state-env":
             return install
     return None
 
@@ -100,7 +106,7 @@ def load_install(target: Path, environ: Mapping[str, str] | None = None) -> Inst
 def searched_locations(environ: Mapping[str, str] | None = None) -> list[Path]:
     """The places discover() looks, in order. Used in the 'not found' message."""
     environ = os.environ if environ is None else environ
-    return [path for path, _ in _candidates(environ)]
+    return [path for path, _, _ in _candidates(environ)]
 
 
 def resolve_gateway_auth(install: Install) -> GatewayAuth:
@@ -176,24 +182,87 @@ def log_paths(install: Install) -> list[Path]:
     return unique
 
 
-def _candidates(environ: Mapping[str, str]) -> list[tuple[Path, InstallKind]]:
-    home = _home(environ)
-    candidates: list[tuple[Path, InstallKind]] = []
+def auth_profile_paths(install: Install) -> list[Path]:
+    """Per-agent auth stores (provider API keys and OAuth tokens) that exist.
 
-    def from_env(name: str, kind: InstallKind) -> None:
+    Both eras keep them at <state_dir>/agents/<agent id>/agent/auth-profiles.json.
+    """
+    if install.kind == "legacy-yaml":
+        return []
+    return sorted(
+        p for p in install.state_dir.glob("agents/*/agent/auth-profiles.json") if p.is_file()
+    )
+
+
+Source = Literal["config-env", "state-env", "default"]
+
+
+def _candidates(environ: Mapping[str, str]) -> list[tuple[Path, InstallKind, Source]]:
+    """Search order. Env overrides come first within each era, as the platform reads them."""
+    home = _home(environ)
+    candidates: list[tuple[Path, InstallKind, Source]] = []
+
+    def from_env(name: str, kind: InstallKind, source: Source) -> None:
         value = environ.get(name, "").strip()
         if value:
-            candidates.append((_expand(value, environ), kind))
+            candidates.append((_expand(value, environ), kind, source))
 
-    from_env("OPENCLAW_CONFIG_PATH", "openclaw")
-    from_env("OPENCLAW_STATE_DIR", "openclaw")
-    candidates.append((home / ".openclaw", "openclaw"))
-    from_env("CLAWDBOT_CONFIG_PATH", "clawdbot")
-    from_env("CLAWDBOT_STATE_DIR", "clawdbot")
-    candidates.append((home / ".clawdbot", "clawdbot"))
-    candidates.append((home / ".moltbot", "moltbot"))
-    candidates.append((home / ".moldbot", "moltbot"))
+    from_env("OPENCLAW_CONFIG_PATH", "openclaw", "config-env")
+    from_env("OPENCLAW_STATE_DIR", "openclaw", "state-env")
+    candidates.append((home / ".openclaw", "openclaw", "default"))
+    # Moltbot builds preferred MOLTBOT_* and still honored CLAWDBOT_*.
+    from_env("MOLTBOT_CONFIG_PATH", "moltbot", "config-env")
+    from_env("MOLTBOT_STATE_DIR", "moltbot", "state-env")
+    from_env("CLAWDBOT_CONFIG_PATH", "clawdbot", "config-env")
+    from_env("CLAWDBOT_STATE_DIR", "clawdbot", "state-env")
+    candidates.append((home / ".clawdbot", "clawdbot", "default"))
+    candidates.append((home / ".moltbot", "moltbot", "default"))
+    candidates.append((home / ".moldbot", "moltbot", "default"))
     return candidates
+
+
+def _state_dir_for(kind: InstallKind, environ: Mapping[str, str]) -> Path:
+    """Where the platform keeps state when the config path came from an env var."""
+    home = _home(environ)
+
+    def env_path(*names: str) -> Path | None:
+        for name in names:
+            value = environ.get(name, "").strip()
+            if value:
+                return _expand(value, environ)
+        return None
+
+    if kind == "openclaw":
+        return env_path("OPENCLAW_STATE_DIR") or home / ".openclaw"
+    if kind == "moltbot":
+        override = env_path("MOLTBOT_STATE_DIR", "CLAWDBOT_STATE_DIR")
+        if override:
+            return override
+        # Moltbot kept ~/.clawdbot unless only ~/.moltbot existed.
+        legacy, new = home / ".clawdbot", home / ".moltbot"
+        return new if new.is_dir() and not legacy.is_dir() else legacy
+    return env_path("CLAWDBOT_STATE_DIR") or home / ".clawdbot"
+
+
+def _from_env_config_path(
+    config_file: Path, environ: Mapping[str, str], env_kind: InstallKind
+) -> Install:
+    # CLAWDBOT_CONFIG_PATH was read by both Clawdbot and Moltbot builds; the file name tells which.
+    kind = CONFIG_FILENAMES.get(config_file.name, env_kind) if env_kind == "clawdbot" else env_kind
+    state_dir = _state_dir_for(kind, environ)
+
+    if config_file.is_file():
+        config, error = _read_json5(config_file)
+    else:
+        config, error = {}, None
+    return Install(
+        kind=kind,
+        state_dir=state_dir,
+        config_path=config_file,
+        config=config,
+        env=_merged_env(state_dir, environ),
+        config_error=error,
+    )
 
 
 def _load(
@@ -312,19 +381,46 @@ def _resolve_secret(
         return None, "secretref"
 
     if isinstance(value, str) and value.strip():
-        value = value.strip()
-        ref = ENV_REF.match(value)
-        if ref:
-            resolved = install.env.get(ref.group(1), "").strip()
+        substituted, had_reference = _substitute_env(value.strip(), install.env)
+        if had_reference:
             # Unresolved here can still resolve in the gateway's own environment.
-            return resolved or None, "env"
-        return value, "config"
+            return (substituted.strip() or None) if substituted is not None else None, "env"
+        return substituted, "config"
 
     for prefix in prefixes:
         resolved = install.env.get(prefix + env_suffix, "").strip()
         if resolved:
             return resolved, "env"
     return None, None
+
+
+def _substitute_env(value: str, env: Mapping[str, str]) -> tuple[str | None, bool]:
+    """Apply ${NAME} substitution. Returns (result or None if a reference is unset, had_reference)."""
+    out: list[str] = []
+    had_reference = False
+    unresolved = False
+    i = 0
+    while i < len(value):
+        if value.startswith("$${", i):
+            end = value.find("}", i + 3)
+            if end != -1 and ENV_VAR_NAME.match(value[i + 3 : end]):
+                out.append(value[i + 1 : end + 1])
+                i = end + 1
+                continue
+        if value.startswith("${", i):
+            end = value.find("}", i + 2)
+            if end != -1 and ENV_VAR_NAME.match(value[i + 2 : end]):
+                had_reference = True
+                resolved = env.get(value[i + 2 : end], "")
+                if resolved:
+                    out.append(resolved)
+                else:
+                    unresolved = True
+                i = end + 1
+                continue
+        out.append(value[i])
+        i += 1
+    return (None if unresolved else "".join(out)), had_reference
 
 
 def _section(config: dict, key: str) -> dict:

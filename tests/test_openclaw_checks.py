@@ -33,9 +33,33 @@ def fake_install_helpers(monkeypatch):
     monkeypatch.setattr(
         openclaw.inst, "log_paths", lambda i: sorted((i.state_dir / "logs").glob("*.log"))
     )
+    monkeypatch.setattr(
+        openclaw.inst,
+        "auth_profile_paths",
+        lambda i: sorted(i.state_dir.glob("agents/*/agent/auth-profiles.json")),
+        raising=False,
+    )
 
 
-def make_install(tmp_path: Path, config: dict | None = None, text: str | None = None, **kw):
+def make_install(
+    tmp_path: Path,
+    config: dict | None = None,
+    text: str | None = None,
+    kind: str = "openclaw",
+    default_auth: bool = True,
+    **kw,
+):
+    config = config if config is not None else {}
+    gateway = config.get("gateway") or {}
+    # Current OpenClaw flags a loopback gateway with no secret (loopback-no-auth), so
+    # fixtures that test other checks carry a token unless a test opts out.
+    if (
+        default_auth
+        and kind == "openclaw"
+        and "auth" not in gateway
+        and gateway.get("bind", "loopback") == "loopback"
+    ):
+        config = {**config, "gateway": {**gateway, "auth": {"token": LONG_TOKEN}}}
     state = tmp_path / ".openclaw"
     state.mkdir(mode=0o700, exist_ok=True)
     os.chmod(state, 0o700)
@@ -43,10 +67,10 @@ def make_install(tmp_path: Path, config: dict | None = None, text: str | None = 
     config_path.write_text(text if text is not None else "{}")
     os.chmod(config_path, 0o600)
     return Install(
-        kind="openclaw",
+        kind=kind,
         state_dir=state,
         config_path=config_path,
-        config=config if config is not None else {},
+        config=config,
         env=kw.pop("env", {}),
         **kw,
     )
@@ -65,15 +89,18 @@ def failing(install: Install) -> dict[str, Severity]:
     }
 
 
-def test_twelve_checks_critical_first():
+def test_fourteen_checks_critical_first():
     checks = openclaw.OPENCLAW_CHECKS
-    assert len(checks) == 12
-    assert len({c.id for c in checks}) == 12
+    assert len(checks) == 14
+    assert len({c.id for c in checks}) == 14
     assert checks[0].severity == Severity.CRITICAL
 
 
+SECURE = {"gateway": {"auth": {"mode": "token", "token": LONG_TOKEN}}}
+
+
 def test_secure_default_install_passes_everything(tmp_path):
-    install = make_install(tmp_path)
+    install = make_install(tmp_path, SECURE)
     assert failing(install) == {}
 
 
@@ -112,8 +139,125 @@ def test_exposed_gateway_with_env_token_is_not_flagged(tmp_path):
     assert failing(install) == {}
 
 
-def test_loopback_without_auth_is_fine(tmp_path):
-    assert failing(make_install(tmp_path, {"gateway": {"bind": "loopback"}})) == {}
+@pytest.mark.parametrize("kind", ["clawdbot", "moltbot"])
+def test_loopback_without_auth_is_fine_before_openclaw(tmp_path, kind):
+    install = make_install(tmp_path, {"gateway": {"bind": "loopback"}}, kind=kind)
+    assert failing(install) == {}
+
+
+def test_openclaw_empty_config_fails_loopback_no_auth(tmp_path):
+    install = make_install(tmp_path, {}, default_auth=False)
+    assert failing(install) == {"loopback-no-auth": Severity.CRITICAL}
+
+
+def test_clawdbot_empty_config_passes_loopback_no_auth(tmp_path):
+    assert result("loopback-no-auth", make_install(tmp_path, {}, kind="clawdbot")).status == "pass"
+
+
+@pytest.mark.parametrize(
+    "gateway",
+    [
+        {"controlUi": {"enabled": False}},
+        {"auth": {"mode": "trusted-proxy"}},
+        {"tailscale": {"mode": "serve"}},
+        {"auth": {"token": {"source": "env", "id": "GW_TOKEN"}}},
+    ],
+)
+def test_loopback_no_auth_exceptions(tmp_path, gateway):
+    install = make_install(tmp_path, {"gateway": gateway}, default_auth=False)
+    assert result("loopback-no-auth", install).status == "pass"
+
+
+def test_tailscale_serve_with_password_mode_still_needs_a_secret(tmp_path):
+    config = {"gateway": {"tailscale": {"mode": "serve"}, "auth": {"mode": "password"}}}
+    assert (
+        result("loopback-no-auth", make_install(tmp_path, config, default_auth=False)).status
+        == "fail"
+    )
+
+
+@pytest.mark.parametrize("kind", ["moltbot", "openclaw"])
+def test_lan_without_secret_fails_even_when_token_is_the_default_mode(tmp_path, kind):
+    config = {"gateway": {"bind": "lan", "tls": {"enabled": True}, "auth": {"mode": "token"}}}
+    install = make_install(tmp_path, config, kind=kind)
+    assert failing(install) == {"exposed-gateway": Severity.CRITICAL}
+
+
+def test_lan_with_trusted_proxy_is_not_exposed(tmp_path):
+    config = {
+        "gateway": {"bind": "lan", "tls": {"enabled": True}, "auth": {"mode": "trusted-proxy"}}
+    }
+    assert result("exposed-gateway", make_install(tmp_path, config)).status == "pass"
+
+
+@pytest.mark.parametrize(
+    "gateway",
+    [
+        {"bind": "auto"},
+        {"bind": "tailnet"},
+        {"bind": "custom", "customBindHost": "127.0.0.1"},
+    ],
+)
+def test_no_tls_needed_off_the_lan(tmp_path, gateway):
+    gateway["auth"] = {"token": LONG_TOKEN}
+    assert result("no-tls", make_install(tmp_path, {"gateway": gateway})).status == "pass"
+
+
+def test_no_tls_on_custom_lan_address(tmp_path):
+    config = {
+        "gateway": {
+            "bind": "custom",
+            "customBindHost": "192.168.1.20",
+            "auth": {"token": LONG_TOKEN},
+        }
+    }
+    assert failing(make_install(tmp_path, config)) == {"no-tls": Severity.HIGH}
+
+
+@pytest.mark.parametrize(
+    ("mode", "severity"),
+    [
+        (0o666, Severity.CRITICAL),
+        (0o620, Severity.CRITICAL),
+        (0o640, Severity.MEDIUM),
+        (0o604, Severity.MEDIUM),
+    ],
+)
+def test_auth_profiles_permissions(tmp_path, mode, severity):
+    install = make_install(tmp_path, SECURE)
+    profile = install.state_dir / "agents" / "main" / "agent" / "auth-profiles.json"
+    profile.parent.mkdir(parents=True)
+    profile.write_text("{}")
+    os.chmod(profile, mode)
+    r = result("auth-profiles-permissions", install)
+    assert (r.status, r.severity) == ("fail", severity)
+    assert r.remediation == f"Run: chmod 600 {profile}"
+
+
+def test_private_auth_profiles_pass(tmp_path):
+    install = make_install(tmp_path, SECURE)
+    profile = install.state_dir / "agents" / "main" / "agent" / "auth-profiles.json"
+    profile.parent.mkdir(parents=True)
+    profile.write_text("{}")
+    os.chmod(profile, 0o600)
+    assert result("auth-profiles-permissions", install).status == "pass"
+
+
+def test_symlinked_state_dir_is_medium(tmp_path):
+    real = make_install(tmp_path, SECURE).state_dir
+    link = tmp_path / "linked-state"
+    link.symlink_to(real, target_is_directory=True)
+    install = Install(kind="openclaw", state_dir=link, config_path=None, config=SECURE)
+    r = result("state-dir-permissions", install)
+    assert (r.status, r.severity) == ("fail", Severity.MEDIUM)
+
+
+def test_plaintext_credentials_names_its_rule(tmp_path):
+    config = {"models": {"providers": {"anthropic": {"apiKey": ANTHROPIC_KEY}}}}
+    install = make_install(tmp_path, config, text=f'{{apiKey: "{ANTHROPIC_KEY}"}}')
+    r = result("plaintext-credentials", install)
+    assert "ClawdGuard's own rule" in r.evidence.details
+    assert ANTHROPIC_KEY not in r.evidence.details
 
 
 def test_tailscale_funnel(tmp_path):

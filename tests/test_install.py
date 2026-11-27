@@ -110,10 +110,63 @@ def test_clawdbot_state_dir_env(home, tmp_path):
     assert found.kind == "clawdbot"
 
 
-def test_env_override_pointing_nowhere_falls_through(home, tmp_path):
+def test_state_dir_env_pointing_nowhere_stops_the_search(home, tmp_path):
+    # The platform would use that directory, not ~/.clawdbot, so neither do we.
     make(home / ".clawdbot", "clawdbot.json")
-    found = discover(environ=env_for(home, OPENCLAW_STATE_DIR=str(tmp_path / "missing")))
-    assert found.kind == "clawdbot"
+    assert discover(environ=env_for(home, OPENCLAW_STATE_DIR=str(tmp_path / "missing"))) is None
+
+
+def test_missing_config_path_env_means_defaults_not_another_install(home, tmp_path):
+    make(home / ".openclaw", "openclaw.json", '{ gateway: { bind: "lan" } }')
+    missing = tmp_path / "elsewhere" / "openclaw.json"
+    found = discover(environ=env_for(home, OPENCLAW_CONFIG_PATH=str(missing)))
+    assert found.kind == "openclaw"
+    assert found.config_path == missing
+    assert found.config == {}
+    assert found.config_error is None
+
+
+def test_config_path_env_keeps_the_real_state_dir(home, tmp_path):
+    config = make(tmp_path / "configs", "openclaw.json") / "openclaw.json"
+    make(home / ".openclaw")
+    found = discover(environ=env_for(home, OPENCLAW_CONFIG_PATH=str(config)))
+    assert found.config_path == config
+    assert found.state_dir == home / ".openclaw"
+
+    state = make(tmp_path / "state")
+    found = discover(
+        environ=env_for(home, OPENCLAW_CONFIG_PATH=str(config), OPENCLAW_STATE_DIR=str(state))
+    )
+    assert found.state_dir == state
+
+
+def test_explicit_path_to_a_file_uses_its_folder(home, tmp_path):
+    config = make(tmp_path / "copy", "openclaw.json") / "openclaw.json"
+    assert discover(str(config), environ=env_for(home)).state_dir == tmp_path / "copy"
+
+
+def test_moltbot_env_overrides(home, tmp_path):
+    state = make(tmp_path / "mb", "moltbot.json")
+    found = discover(environ=env_for(home, MOLTBOT_STATE_DIR=str(state)))
+    assert (found.kind, found.state_dir) == ("moltbot", state)
+
+    config = make(tmp_path / "cfg", "moltbot.json") / "moltbot.json"
+    found = discover(environ=env_for(home, MOLTBOT_CONFIG_PATH=str(config)))
+    assert found.kind == "moltbot"
+    assert found.state_dir == home / ".clawdbot"  # Moltbot's default unless only ~/.moltbot exists
+
+
+def test_clawdbot_config_path_with_a_moltbot_file(home, tmp_path):
+    config = make(tmp_path / "cfg", "moltbot.json") / "moltbot.json"
+    found = discover(environ=env_for(home, CLAWDBOT_CONFIG_PATH=str(config)))
+    assert found.kind == "moltbot"
+
+
+def test_moltbot_state_dir_default_prefers_moltbot_only_when_clawdbot_absent(home, tmp_path):
+    config = make(tmp_path / "cfg", "moltbot.json") / "moltbot.json"
+    make(home / ".moltbot")
+    found = discover(environ=env_for(home, MOLTBOT_CONFIG_PATH=str(config)))
+    assert found.state_dir == home / ".moltbot"
 
 
 def test_tilde_in_env_uses_fake_home(home):
@@ -309,7 +362,7 @@ def test_blank_config_token_falls_back_to_env():
     [
         ("openclaw", "OPENCLAW_GATEWAY_TOKEN", True),
         ("openclaw", "CLAWDBOT_GATEWAY_TOKEN", False),
-        ("moltbot", "OPENCLAW_GATEWAY_TOKEN", True),
+        ("moltbot", "OPENCLAW_GATEWAY_TOKEN", False),
         ("moltbot", "CLAWDBOT_GATEWAY_TOKEN", True),
         ("clawdbot", "CLAWDBOT_GATEWAY_TOKEN", True),
         ("clawdbot", "OPENCLAW_GATEWAY_TOKEN", False),
@@ -419,3 +472,47 @@ def test_service_logs_under_state_dir_and_missing_files_skipped(tmp_path, log_di
 
 def test_no_logs_anywhere(tmp_path, log_dirs):
     assert log_paths(install_with(state_dir=tmp_path / "empty")) == []
+
+
+@pytest.mark.parametrize(
+    ("value", "env", "expected", "source"),
+    [
+        ("${TOK}", {"TOK": "abc"}, "abc", "env"),
+        ("prefix-${TOK}", {"TOK": "abc"}, "prefix-abc", "env"),
+        ("prefix-${TOK}", {}, None, "env"),
+        ("$${TOK}", {"TOK": "abc"}, "${TOK}", "config"),
+        ("${tok}", {"tok": "abc"}, "${tok}", "config"),  # lowercase is not a reference
+        ("plain", {}, "plain", "config"),
+    ],
+)
+def test_env_substitution_rules(value, env, expected, source):
+    auth = resolve_gateway_auth(
+        install_with("openclaw", {"gateway": {"auth": {"token": value}}}, env)
+    )
+    assert (auth.token, auth.token_source) == (expected, source)
+
+
+def test_moltbot_default_logs(home, tmp_path, monkeypatch):
+    logs = tmp_path / "tmp-moltbot"
+    logs.mkdir()
+    (logs / "moltbot-2026-01-28.log").write_text("x")
+    (logs / "clawdbot-2026-01-20.log").write_text("x")
+    monkeypatch.setitem(inst.DEFAULT_LOG_DIRS, "moltbot", (logs, "moltbot"))
+    found = inst.log_paths(install_with("moltbot", {}, state_dir=tmp_path / "none"))
+    assert [p.name for p in found] == ["moltbot-2026-01-28.log"]
+    assert inst.DEFAULT_LOG_DIRS["clawdbot"][0] == Path("/tmp/clawdbot")
+
+
+def test_auth_profile_paths(tmp_path):
+    for agent in ("main", "work"):
+        make(tmp_path / "agents" / agent / "agent", "auth-profiles.json")
+    make(tmp_path / "agents" / "empty" / "agent")
+    found = inst.auth_profile_paths(install_with("openclaw", {}, state_dir=tmp_path))
+    assert [p.parent.parent.name for p in found] == ["main", "work"]
+    assert inst.auth_profile_paths(install_with("legacy-yaml", {}, state_dir=tmp_path)) == []
+
+
+def test_searched_locations_include_moltbot_env(home):
+    env = env_for(home, MOLTBOT_STATE_DIR="/m", CLAWDBOT_STATE_DIR="/c")
+    places = searched_locations(env)
+    assert places.index(Path("/m")) < places.index(Path("/c"))

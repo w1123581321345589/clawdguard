@@ -11,6 +11,13 @@ All notable changes to this project are documented here. The format follows [Kee
 - New checks for real installs, each tied to a check in the built-in security audit: exposed gateway, Tailscale Funnel, insecure Control UI auth, short gateway token, plaintext credentials, config, state directory and credentials permissions, readable logs, log redaction off, missing TLS, and readable agent memory.
 - Gateway auth is resolved the way the gateway resolves it, including `*_GATEWAY_TOKEN` and `*_GATEWAY_PASSWORD` environment variables, `${VAR}` references and SecretRefs.
 - Reports and the dashboard show the detected install type, config path and state directory.
+- `loopback-no-auth` for current OpenClaw installs and `auth-profiles-permissions` for stored API keys.
+- `MOLTBOT_CONFIG_PATH` and `MOLTBOT_STATE_DIR` are honored, and Moltbot-era logs are read from `/tmp/moltbot`.
+- `${VAR}` references are resolved anywhere inside a value.
+
+### Security
+- The dashboard only answers requests addressed to localhost, which blocks DNS rebinding.
+- A config that cannot be parsed is reported and never counts as a pass.
 
 ### Changed
 - When nothing is found, the error lists every location that was searched.

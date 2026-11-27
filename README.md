@@ -8,18 +8,17 @@ ClawdGuard scans your installation in seconds and tells you what to fix. It only
 
 ## Quick Start
 
-Requires Python 3.11+. [pipx](https://pipx.pypa.io) installs the command in its own environment:
+Run it once, with nothing to install, using [uv](https://docs.astral.sh/uv/):
+
+```bash
+uvx --from git+https://github.com/w1123581321345589/clawdguard clawdguard scan
+```
+
+To keep the `clawdguard` command around, install it with [pipx](https://pipx.pypa.io) or pip (Python 3.11+):
 
 ```bash
 pipx install git+https://github.com/w1123581321345589/clawdguard
 clawdguard scan
-```
-
-Or with plain pip:
-
-```bash
-pip install git+https://github.com/w1123581321345589/clawdguard
-python -m clawdguard scan
 ```
 
 With no arguments, `clawdguard scan` finds your installation on its own. To scan a specific one, pass a state directory or a config file:
@@ -111,22 +110,43 @@ The original ten checks from ClawdGuard 0.1 still run when the target is a direc
 
 ## Output
 
-Terminal output with severity-colored findings and fix recommendations:
+A scan of an OpenClaw install with a few problems:
 
 ```
-╭─────────────────────────────────────────────────────────────╮
-│                    ClawdGuard Scanner v0.1                  │
-╰─────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│  ClawdGuard Scanner v0.2.0                                                   │
+│  Security Scanner for Clawdbot and OpenClaw                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
 
-[CRITICAL] Exposed Gateway
-  └─ Gateway bound to 0.0.0.0
-  └─ Fix: Set gateway.host to '127.0.0.1' in config.yaml
+Scanning: ~/.openclaw
+Install: OpenClaw, config ~/.openclaw/openclaw.json
 
-[CRITICAL] Plaintext Credentials
-  └─ Found 3 API keys in credentials.json
-  └─ Fix: Use environment variables
+CRITICAL Config File Permissions
+  └─ Every user on this machine can read the config file
+  └─ Fix: Run: chmod 600 ~/.openclaw/openclaw.json
 
-Summary: 2 Critical, 1 High, 1 Medium, 0 Low
+HIGH No TLS/SSL
+  └─ gateway.bind is "lan" without TLS
+  └─ Fix: Set gateway.tls.enabled to true or publish through Tailscale Serve
+
+MEDIUM Short Gateway Token
+  └─ Gateway token is 8 characters
+  └─ Fix: Use a long random token, for example: openssl rand -hex 32
+
+────────────────────────────────────────────────────────────
+
+Summary:
+  Critical: 1
+  High: 1
+  Medium: 1
+  Low: 0
+  Passed: 7
+  Skipped: 4
+
+Overall: FAIL - Critical issues found
+
+Run 'clawdguard scan --help' for more options
+Report issues: https://github.com/w1123581321345589/clawdguard
 ```
 
 ## JSON Export and CI

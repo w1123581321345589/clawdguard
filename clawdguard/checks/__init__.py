@@ -1,8 +1,8 @@
-from .base import BaseCheck, CheckResult, Severity
-from .gateway import ExposedGatewayCheck, NoAuthCheck, NoTLSCheck, DefaultPortCheck
+from .base import SEVERITY_RANK, BaseCheck, CheckResult, Severity
+from .config import NoRateLimitCheck, PermissiveToolsCheck
 from .credentials import PlaintextCredentialsCheck
-from .permissions import WorldReadableConfigCheck, WorldReadableMemoryCheck, ExposedLogsCheck
-from .config import PermissiveToolsCheck, NoRateLimitCheck
+from .gateway import DefaultPortCheck, ExposedGatewayCheck, NoAuthCheck, NoTLSCheck
+from .permissions import ExposedLogsCheck, WorldReadableConfigCheck, WorldReadableMemoryCheck
 
 ALL_CHECKS = [
     ExposedGatewayCheck(),
@@ -18,8 +18,9 @@ ALL_CHECKS = [
 ]
 
 __all__ = [
+    "ALL_CHECKS",
+    "SEVERITY_RANK",
     "BaseCheck",
     "CheckResult",
     "Severity",
-    "ALL_CHECKS",
 ]

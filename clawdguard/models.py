@@ -1,8 +1,4 @@
-from datetime import datetime
-from typing import List, Optional
 from pydantic import BaseModel
-
-from .checks.base import Severity
 
 
 class ScanSummary(BaseModel):
@@ -17,10 +13,10 @@ class ScanSummary(BaseModel):
 
 
 class EvidenceOutput(BaseModel):
-    file: Optional[str] = None
-    line: Optional[int] = None
-    value: Optional[str] = None
-    details: Optional[str] = None
+    file: str | None = None
+    line: int | None = None
+    value: str | None = None
+    details: str | None = None
 
 
 class Finding(BaseModel):
@@ -29,17 +25,17 @@ class Finding(BaseModel):
     severity: str
     status: str
     description: str
-    evidence: Optional[EvidenceOutput] = None
-    remediation: Optional[str] = None
+    evidence: EvidenceOutput | None = None
+    remediation: str | None = None
 
 
 class ScanReport(BaseModel):
     scanner_version: str
     scan_timestamp: str
     target_path: str
-    clawdbot_version: Optional[str] = None
+    clawdbot_version: str | None = None
     summary: ScanSummary
-    findings: List[Finding]
+    findings: list[Finding]
 
     def to_dict(self) -> dict:
         return self.model_dump(exclude_none=True)

@@ -6,15 +6,22 @@ Clawdbot gives AI agents full system access: shell commands, file system, API ca
 
 ClawdGuard scans your installation in seconds and tells you what to fix.
 
-> Built January 2026 for the original Clawdbot layout (`~/.clawdbot/config.yaml`). The project has since been renamed OpenClaw; the newer OpenClaw config layout is not yet supported.
+> **Scope:** ClawdGuard reads `config.yaml`, `credentials.json` and `state.json` from the directory you scan, plus file permissions on that directory, its `logs/` folder and `~/clawd/memory`. Clawdbot's own settings file is `clawdbot.json` (JSON5), and OpenClaw, as the project is now called, uses `~/.openclaw/openclaw.json`. Parsing those JSON5 files is not supported yet.
 
 ## Quick Start
 
-Requires Python 3.11+.
+Requires Python 3.11+. [pipx](https://pipx.pypa.io) installs the command in its own environment:
+
+```bash
+pipx install git+https://github.com/w1123581321345589/clawdguard
+clawdguard scan
+```
+
+Or with plain pip:
 
 ```bash
 pip install git+https://github.com/w1123581321345589/clawdguard
-clawdguard scan
+python -m clawdguard scan
 ```
 
 Or scan a specific path:

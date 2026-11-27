@@ -1,107 +1,58 @@
-from pathlib import Path
-from .base import BaseCheck, CheckResult, Severity, Evidence
-from ..utils import load_yaml_config
+from .base import CheckResult, ConfigCheck, Evidence, Severity, section
+
+DANGEROUS_TOOLS = ["shell", "bash", "execute", "file_write", "write_file", "sudo", "rm", "delete"]
 
 
-DANGEROUS_TOOLS = [
-    "shell",
-    "bash",
-    "execute",
-    "file_write",
-    "write_file",
-    "sudo",
-    "rm",
-    "delete",
-]
-
-
-class PermissiveToolsCheck(BaseCheck):
+class PermissiveToolsCheck(ConfigCheck):
     id = "permissive-tools"
     name = "Overly Permissive Tools"
     severity = Severity.MEDIUM
     description = "Dangerous tools enabled without restrictions"
     remediation = "Disable unused tools, add restrictions to dangerous ones"
 
-    def run(self, config_path: str, verbose: bool = False) -> CheckResult:
-        config_file = Path(config_path) / "config.yaml"
-        config = load_yaml_config(config_file)
-        
-        if config is None:
+    def evaluate(self, config: dict) -> CheckResult:
+        tools = section(config, "tools")
+        enabled = tools.get("enabled") or []
+        restrictions = tools.get("restrictions") or {}
+
+        if not isinstance(enabled, list):
+            enabled = []
+
+        dangerous = [
+            tool for tool in enabled if any(word in str(tool).lower() for word in DANGEROUS_TOOLS)
+        ]
+        unrestricted = [tool for tool in dangerous if tool not in restrictions]
+
+        if unrestricted:
             return self.make_result(
-                status="skip",
-                description="Config file not found or invalid",
+                status="fail",
+                description="Dangerous tools enabled without restrictions",
+                evidence=Evidence(
+                    file="config.yaml",
+                    details=f"Unrestricted dangerous tools: {', '.join(map(str, unrestricted))}",
+                ),
             )
-        
-        tools = config.get("tools", {})
-        enabled_tools = tools.get("enabled", [])
-        
-        if isinstance(enabled_tools, list):
-            dangerous_enabled = []
-            for tool in enabled_tools:
-                tool_name = tool.lower() if isinstance(tool, str) else str(tool).lower()
-                for dangerous in DANGEROUS_TOOLS:
-                    if dangerous in tool_name:
-                        dangerous_enabled.append(tool)
-                        break
-            
-            if dangerous_enabled:
-                restrictions = tools.get("restrictions", {})
-                unrestricted = [t for t in dangerous_enabled if t not in restrictions]
-                
-                if unrestricted:
-                    return self.make_result(
-                        status="fail",
-                        description=f"Dangerous tools enabled without restrictions",
-                        evidence=Evidence(
-                            file="config.yaml",
-                            details=f"Unrestricted dangerous tools: {', '.join(unrestricted)}",
-                        ),
-                    )
-        
-        return self.make_result(
-            status="pass",
-            description="No unrestricted dangerous tools found",
-        )
+
+        return self.make_result(status="pass", description="No unrestricted dangerous tools found")
 
 
-class NoRateLimitCheck(BaseCheck):
+class NoRateLimitCheck(ConfigCheck):
     id = "no-rate-limit"
     name = "No Rate Limiting"
     severity = Severity.MEDIUM
     description = "No rate limiting configured on gateway"
     remediation = "Configure rate limiting in gateway settings"
 
-    def run(self, config_path: str, verbose: bool = False) -> CheckResult:
-        config_file = Path(config_path) / "config.yaml"
-        config = load_yaml_config(config_file)
-        
-        if config is None:
-            return self.make_result(
-                status="skip",
-                description="Config file not found or invalid",
-            )
-        
-        rate_limit = config.get("rate_limit", {})
-        gateway_rate_limit = config.get("gateway", {}).get("rate_limit", {})
-        
-        rate_limit_enabled = (
-            rate_limit.get("enabled", False) or 
-            gateway_rate_limit.get("enabled", False) or
-            rate_limit.get("requests_per_minute") or
-            gateway_rate_limit.get("requests_per_minute")
-        )
-        
-        if not rate_limit_enabled:
+    def evaluate(self, config: dict) -> CheckResult:
+        limits = [section(config, "rate_limit"), section(section(config, "gateway"), "rate_limit")]
+
+        if not any(lim.get("enabled") or lim.get("requests_per_minute") for lim in limits):
             return self.make_result(
                 status="fail",
                 description="No rate limiting configured on gateway",
                 evidence=Evidence(
-                    file="config.yaml",
-                    details="rate_limit section missing or disabled",
+                    file="config.yaml", details="rate_limit section missing or disabled"
                 ),
             )
-        
-        return self.make_result(
-            status="pass",
-            description="Rate limiting is configured",
-        )
+
+        return self.make_result(status="pass", description="Rate limiting is configured")

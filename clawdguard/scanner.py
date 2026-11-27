@@ -1,32 +1,22 @@
-from datetime import datetime, timezone
-from typing import List, Optional
+from datetime import UTC, datetime
 
 from . import __version__
-from .checks import ALL_CHECKS, CheckResult, Severity
-from .models import ScanReport, ScanSummary, Finding, EvidenceOutput
+from .checks import ALL_CHECKS, SEVERITY_RANK, CheckResult, Severity
+from .models import EvidenceOutput, Finding, ScanReport, ScanSummary
 from .utils import get_clawdbot_path, load_yaml_config
 
 
-SEVERITY_ORDER = {
-    Severity.CRITICAL: 0,
-    Severity.HIGH: 1,
-    Severity.MEDIUM: 2,
-    Severity.LOW: 3,
-}
-
-
 class Scanner:
-    def __init__(self, path: Optional[str] = None, min_severity: Optional[str] = None, verbose: bool = False):
+    def __init__(self, path: str | None = None, min_severity: str | None = None):
         self.config_path = get_clawdbot_path(path)
         self.min_severity = min_severity
-        self.verbose = verbose
         self.checks = ALL_CHECKS
-        self.results: List[CheckResult] = []
+        self.results: list[CheckResult] = []
 
     def target_exists(self) -> bool:
         return self.config_path.is_dir()
 
-    def get_clawdbot_version(self) -> Optional[str]:
+    def get_clawdbot_version(self) -> str | None:
         config = load_yaml_config(self.config_path / "config.yaml")
         if config:
             version = config.get("version")
@@ -34,20 +24,22 @@ class Scanner:
         return None
 
     def run(self) -> ScanReport:
-        results: List[CheckResult] = []
+        results: list[CheckResult] = []
 
         for check in self.checks:
             try:
-                result = check.run(str(self.config_path), self.verbose)
+                result = check.run(str(self.config_path))
                 results.append(result)
             except Exception as e:
-                results.append(CheckResult(
-                    id=check.id,
-                    name=check.name,
-                    severity=check.severity,
-                    status="skip",
-                    description=f"Check failed with error: {str(e)}",
-                ))
+                results.append(
+                    CheckResult(
+                        id=check.id,
+                        name=check.name,
+                        severity=check.severity,
+                        status="skip",
+                        description=f"Check failed with error: {e}",
+                    )
+                )
 
         self.results = results
         filtered_results = self._filter_by_severity(results)
@@ -56,25 +48,21 @@ class Scanner:
 
         return ScanReport(
             scanner_version=__version__,
-            scan_timestamp=datetime.now(timezone.utc).isoformat(),
+            scan_timestamp=datetime.now(UTC).isoformat(),
             target_path=str(self.config_path),
             clawdbot_version=self.get_clawdbot_version(),
             summary=summary,
             findings=findings,
         )
 
-    def _filter_by_severity(self, results: List[CheckResult]) -> List[CheckResult]:
+    def _filter_by_severity(self, results: list[CheckResult]) -> list[CheckResult]:
         if not self.min_severity:
             return results
 
-        min_level = SEVERITY_ORDER.get(Severity(self.min_severity.lower()), 3)
+        min_level = SEVERITY_RANK[Severity(self.min_severity.lower())]
+        return [r for r in results if SEVERITY_RANK[r.severity] <= min_level]
 
-        return [
-            r for r in results
-            if SEVERITY_ORDER.get(r.severity, 3) <= min_level
-        ]
-
-    def _create_summary(self, results: List[CheckResult]) -> ScanSummary:
+    def _create_summary(self, results: list[CheckResult]) -> ScanSummary:
         counts = {
             "critical": 0,
             "high": 0,
@@ -97,8 +85,7 @@ class Scanner:
         elif counts["medium"] > 0 or counts["low"] > 0:
             overall_status = "WARN"
         elif counts["passed"] == 0:
-            # Nothing was actually checked. Never report a clean bill of health
-            # for an installation we could not read.
+            # Every check skipped: we couldn't read anything, so don't call it a pass.
             overall_status = "INCOMPLETE"
         else:
             overall_status = "PASS"
@@ -114,7 +101,7 @@ class Scanner:
             overall_status=overall_status,
         )
 
-    def _create_findings(self, results: List[CheckResult]) -> List[Finding]:
+    def _create_findings(self, results: list[CheckResult]) -> list[Finding]:
         findings = []
 
         for result in results:
@@ -130,17 +117,17 @@ class Scanner:
                     details=result.evidence.details,
                 )
 
-            findings.append(Finding(
-                id=result.id,
-                name=result.name,
-                severity=result.severity.value,
-                status=result.status,
-                description=result.description,
-                evidence=evidence,
-                remediation=result.remediation,
-            ))
+            findings.append(
+                Finding(
+                    id=result.id,
+                    name=result.name,
+                    severity=result.severity.value,
+                    status=result.status,
+                    description=result.description,
+                    evidence=evidence,
+                    remediation=result.remediation,
+                )
+            )
 
-        severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-        findings.sort(key=lambda f: severity_order.get(f.severity, 4))
-
+        findings.sort(key=lambda f: SEVERITY_RANK[f.severity])
         return findings

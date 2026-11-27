@@ -1,6 +1,5 @@
 import json
 import os
-from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -132,3 +131,11 @@ def test_dashboard_has_no_email_capture():
     html = client.get("/").get_data(as_text=True)
     assert "subscribe" not in html.lower()
     assert client.post("/api/subscribe", json={"email": "a@b.co"}).status_code in (404, 405)
+
+
+def test_empty_config_sections_do_not_crash_checks(tmp_path):
+    (tmp_path / "config.yaml").write_text("gateway:\nauth:\ntools:\n")
+    result = runner.invoke(app, ["scan", "--path", str(tmp_path), "--json"])
+    data = json.loads(result.output)
+    assert "Check failed" not in result.output
+    assert data["summary"]["skipped"] < 5

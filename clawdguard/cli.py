@@ -1,10 +1,9 @@
 import typer
-from typing import Optional
 from rich.console import Console
 
 from . import __version__
+from .output import output_json, print_report
 from .scanner import Scanner
-from .output import print_report, output_json
 
 app = typer.Typer(
     name="clawdguard",
@@ -26,7 +25,7 @@ def version_callback(value: bool):
 
 @app.command()
 def scan(
-    path: Optional[str] = typer.Option(
+    path: str | None = typer.Option(
         None,
         "--path",
         "-p",
@@ -38,13 +37,13 @@ def scan(
         "-j",
         help="Output results as JSON",
     ),
-    output: Optional[str] = typer.Option(
+    output: str | None = typer.Option(
         None,
         "--output",
         "-o",
         help="Save report to file (implies --json)",
     ),
-    min_severity: Optional[str] = typer.Option(
+    min_severity: str | None = typer.Option(
         None,
         "--min-severity",
         "-s",
@@ -64,14 +63,12 @@ def scan(
     2 = target not found or nothing could be checked.
     """
     if min_severity and min_severity.lower() not in ["critical", "high", "medium", "low"]:
-        err_console.print("[red]Error: min-severity must be one of: critical, high, medium, low[/red]")
+        err_console.print(
+            "[red]Error: min-severity must be one of: critical, high, medium, low[/red]"
+        )
         raise typer.Exit(2)
 
-    scanner = Scanner(
-        path=path,
-        min_severity=min_severity,
-        verbose=verbose,
-    )
+    scanner = Scanner(path=path, min_severity=min_severity)
 
     if not scanner.target_exists():
         err_console.print(
@@ -111,8 +108,7 @@ def web(
 
     if host not in ("127.0.0.1", "localhost", "::1"):
         err_console.print(
-            f"[yellow]Warning: binding to {host} exposes your scan results "
-            "to the network.[/yellow]"
+            f"[yellow]Warning: binding to {host} exposes your scan results to the network.[/yellow]"
         )
 
     console.print(f"ClawdGuard dashboard running at http://{host}:{port}")
@@ -133,7 +129,6 @@ def main(
     """
     ClawdGuard - Security scanner for Clawdbot installations.
     """
-    pass
 
 
 if __name__ == "__main__":

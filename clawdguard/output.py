@@ -64,8 +64,9 @@ def print_summary(console: Console, report: ScanReport):
     elif summary.overall_status == "WARN":
         console.print("[bold yellow]Overall: WARN - Some issues found[/bold yellow]")
     elif summary.overall_status == "INCOMPLETE":
+        reason = "config could not be read" if report.config_error else "no config files found"
         console.print(
-            "[bold yellow]Overall: INCOMPLETE - No checks could run (no config files found)[/bold yellow]"
+            f"[bold yellow]Overall: INCOMPLETE - Checks could not run ({reason})[/bold yellow]"
         )
     else:
         console.print("[bold red]Overall: FAIL - Critical issues found[/bold red]")
@@ -88,6 +89,8 @@ def print_report(report: ScanReport, verbose: bool = False):
         if report.config_path:
             detail += f", config {report.config_path}"
         console.print(f"Install: [cyan]{detail}[/cyan]")
+    if report.config_error:
+        console.print(f"[bold yellow]Config could not be read: {report.config_error}[/bold yellow]")
     console.print()
 
     if not report.findings:

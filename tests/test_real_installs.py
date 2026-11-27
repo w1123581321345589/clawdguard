@@ -142,3 +142,22 @@ def test_dashboard_reports_install_kind(home):
     data = client.get("/api/scan").get_json()
     assert data["install_kind"] == "openclaw"
     assert data["status"] == "PASS"
+
+
+def test_unreadable_config_is_never_a_pass(home):
+    make_install(
+        home, ".openclaw", "openclaw.json", '{ gateway: { bind: "lan", auth: { mode: "none" '
+    )
+    result = scan(home)
+    report = json.loads(result.output)
+    assert report["summary"]["overall_status"] in ("INCOMPLETE", "FAIL")
+    assert report["config_error"]
+    assert result.exit_code != 0
+
+
+def test_dashboard_rejects_rebinding_hosts(home):
+    make_install(home, ".openclaw", "openclaw.json", SECURE_OPENCLAW)
+    client = create_app().test_client()
+    assert client.get("/api/scan", headers={"Host": "evil.example:8000"}).status_code == 403
+    assert client.get("/api/scan", headers={"Host": "localhost:8000"}).status_code == 200
+    assert client.get("/api/scan", headers={"Host": "127.0.0.1:8000"}).status_code == 200

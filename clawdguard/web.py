@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, abort, jsonify, render_template, request
 
 from clawdguard.checks import SEVERITY_RANK
 from clawdguard.scanner import Scanner
@@ -40,8 +40,24 @@ def scan_payload(scanner: Scanner) -> dict:
     }
 
 
-def create_app() -> Flask:
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
+
+
+def create_app(bind_host: str = "127.0.0.1") -> Flask:
     app = Flask(__name__)
+    allowed = LOCAL_HOSTS | {bind_host}
+
+    @app.before_request
+    def reject_foreign_hosts():
+        # A page on another site can point its own hostname at 127.0.0.1 (DNS
+        # rebinding) and then call this API. Only answer requests addressed to us.
+        host = request.host
+        if host.startswith("["):  # IPv6, e.g. [::1]:8000
+            host = host.split("]")[0] + "]"
+        else:
+            host = host.split(":")[0]
+        if host not in allowed:
+            abort(403)
 
     def scan(path: str | None):
         scanner = Scanner(path=path or None)

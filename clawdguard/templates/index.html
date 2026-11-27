@@ -105,7 +105,7 @@
                 PASS: 'No security issues found',
                 WARN: 'Minor security issues found',
                 FAIL: 'Security issues detected',
-                INCOMPLETE: 'No checks could run: no config files found',
+                INCOMPLETE: 'Checks could not run: the config is missing or unreadable',
             };
             statusBanner.className = 'status-banner ' + (data.status === 'PASS' ? 'pass' : 'fail');
             statusIcon.textContent = data.status === 'PASS' ? '✓' : '✗';

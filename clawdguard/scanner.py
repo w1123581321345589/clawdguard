@@ -80,6 +80,10 @@ class Scanner:
         self.results = results
         filtered_results = self._filter_by_severity(results)
         summary = self._create_summary(results)
+        config_error = self.install.config_error if self.install else None
+        if config_error and summary.overall_status in ("PASS", "WARN"):
+            # The config could not be read, so most checks never ran. Not a pass.
+            summary.overall_status = "INCOMPLETE"
         findings = self._create_findings(filtered_results)
 
         return ScanReport(
@@ -91,6 +95,7 @@ class Scanner:
             if self.install and self.install.config_path
             else None,
             clawdbot_version=self.get_clawdbot_version(),
+            config_error=config_error,
             summary=summary,
             findings=findings,
         )

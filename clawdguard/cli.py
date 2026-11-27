@@ -112,7 +112,7 @@ def web(
         )
 
     console.print(f"ClawdGuard dashboard running at http://{host}:{port}")
-    create_app().run(host=host, port=port, debug=False)
+    create_app(bind_host=host).run(host=host, port=port, debug=False)
 
 
 @app.callback()

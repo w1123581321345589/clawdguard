@@ -1,7 +1,7 @@
 [project]
 name = "clawdguard"
 version = "0.2.0"
-description = "Security scanner for Clawdbot installations"
+description = "Security scanner for Clawdbot and OpenClaw installs. One command, nothing to install."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

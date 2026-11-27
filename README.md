@@ -4,7 +4,7 @@ Security scanner for [Clawdbot](https://github.com/openclaw/openclaw) AI agent i
 
 Clawdbot gives AI agents full system access: shell commands, file system, API calls. That's powerful, but dangerous if misconfigured. Exposed instances with plaintext API keys, no authentication, and world-readable configs are common.
 
-ClawdGuard scans your installation in seconds and tells you what to fix. It only reads files and never changes your installation.
+One command, nothing to install. Run it on the machine where your agent lives and ClawdGuard reads the install's config and file permissions in seconds, then tells you what to fix. It runs beside your agent, not inside it, and never changes anything.
 
 ## Quick Start
 

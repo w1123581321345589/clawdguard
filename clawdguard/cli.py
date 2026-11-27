@@ -29,7 +29,7 @@ def scan(
         None,
         "--path",
         "-p",
-        help="Path to Clawdbot config directory (default: ~/.clawdbot)",
+        help="State directory or config file to scan (default: find it automatically)",
     ),
     json_output: bool = typer.Option(
         False,
@@ -72,8 +72,8 @@ def scan(
 
     if not scanner.target_exists():
         err_console.print(
-            f"[red]Error: no Clawdbot installation found at {scanner.config_path}[/red]\n"
-            "Use --path to point at your Clawdbot config directory."
+            f"[red]Error: {scanner.not_found_message()}[/red]\n"
+            "Use --path to point at a state directory or config file."
         )
         raise typer.Exit(2)
 

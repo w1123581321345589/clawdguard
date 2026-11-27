@@ -33,6 +33,8 @@ class ScanReport(BaseModel):
     scanner_version: str
     scan_timestamp: str
     target_path: str
+    install_kind: str | None = None
+    config_path: str | None = None
     clawdbot_version: str | None = None
     summary: ScanSummary
     findings: list[Finding]

@@ -17,7 +17,7 @@ SEVERITY_STYLES = {
 
 def print_header(console: Console, version: str):
     header = Panel(
-        f"[bold cyan]ClawdGuard Scanner v{version}[/bold cyan]\n[dim]Security Scanner for Clawdbot[/dim]",
+        f"[bold cyan]ClawdGuard Scanner v{version}[/bold cyan]\n[dim]Security Scanner for Clawdbot and OpenClaw[/dim]",
         box=box.ROUNDED,
         padding=(0, 2),
     )
@@ -81,6 +81,13 @@ def print_report(report: ScanReport, verbose: bool = False):
     print_header(console, report.scanner_version)
 
     console.print(f"Scanning: [cyan]{report.target_path}[/cyan]")
+    if report.install_kind and report.install_kind != "legacy-yaml":
+        detail = report.install_kind.capitalize().replace("Openclaw", "OpenClaw")
+        if report.clawdbot_version:
+            detail += f" {report.clawdbot_version}"
+        if report.config_path:
+            detail += f", config {report.config_path}"
+        console.print(f"Install: [cyan]{detail}[/cyan]")
     console.print()
 
     if not report.findings:

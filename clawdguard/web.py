@@ -34,6 +34,8 @@ def scan_payload(scanner: Scanner) -> dict:
             "skipped": summary.skipped,
         },
         "target_path": report.target_path,
+        "install_kind": report.install_kind,
+        "config_path": report.config_path,
         "status": summary.overall_status,
     }
 
@@ -44,7 +46,8 @@ def create_app() -> Flask:
     def scan(path: str | None):
         scanner = Scanner(path=path or None)
         if not scanner.target_exists():
-            message = f"No Clawdbot installation found at {scanner.config_path}"
+            message = scanner.not_found_message()
+            message = message[0].upper() + message[1:]
             return jsonify({"status": "error", "message": message}), 404
         return jsonify(scan_payload(scanner))
 

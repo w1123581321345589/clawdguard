@@ -10,13 +10,13 @@
     <div class="container">
         <header>
             <h1>ClawdGuard</h1>
-            <p class="subtitle">Security Scanner for Clawdbot</p>
+            <p class="subtitle">Security Scanner for Clawdbot and OpenClaw</p>
         </header>
 
         <div class="scan-controls">
             <div class="input-group">
                 <label for="path">Target Path:</label>
-                <input type="text" id="path" placeholder="~/.clawdbot (default)">
+                <input type="text" id="path" placeholder="Found automatically (or enter a state directory or config file)">
             </div>
             <button id="scanBtn" onclick="runScan()">Run Security Scan</button>
         </div>
@@ -47,6 +47,8 @@
     <script>
         let currentScanData = null;
 
+        const kindNames = { openclaw: 'OpenClaw', moltbot: 'Moltbot', clawdbot: 'Clawdbot' };
+
         function esc(value) {
             return String(value ?? '').replace(/[&<>"']/g, c => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -76,7 +78,7 @@
                 const data = await response.json();
                 if (!response.ok) {
                     scanError.textContent = (data.message || 'Scan failed') +
-                        '. Enter the path to your Clawdbot config directory above.';
+                        '. Enter a state directory or config file above.';
                     scanError.classList.remove('hidden');
                     return;
                 }
@@ -136,7 +138,7 @@
                         <span class="label">Skipped</span>
                     </div>
                 </div>
-                <p class="target-path">Scanned: ${esc(data.target_path)}</p>
+                <p class="target-path">Scanned: ${esc(data.target_path)}${data.install_kind && data.install_kind !== 'legacy-yaml' ? ` (${esc(kindNames[data.install_kind] || data.install_kind)})` : ''}</p>
             `;
 
             findings.innerHTML = data.findings.map(finding => `

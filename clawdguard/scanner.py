@@ -1,22 +1,55 @@
+from collections.abc import Mapping
 from datetime import UTC, datetime
+from pathlib import Path
 
 from . import __version__
 from .checks import ALL_CHECKS, SEVERITY_RANK, CheckResult, Severity
+from .checks.openclaw import OPENCLAW_CHECKS
+from .install import Install, discover, searched_locations
 from .models import EvidenceOutput, Finding, ScanReport, ScanSummary
 from .utils import get_clawdbot_path, load_yaml_config
 
 
 class Scanner:
-    def __init__(self, path: str | None = None, min_severity: str | None = None):
-        self.config_path = get_clawdbot_path(path)
+    def __init__(
+        self,
+        path: str | None = None,
+        min_severity: str | None = None,
+        environ: Mapping[str, str] | None = None,
+    ):
+        self.path = path
+        self.environ = environ
         self.min_severity = min_severity
-        self.checks = ALL_CHECKS
+        self.install: Install | None = discover(path, environ)
+        # Without a recognised install, fall back to the 0.1 behavior: run the
+        # config.yaml checks against the path (they skip if nothing is there).
+        if self.install is None or self.install.kind == "legacy-yaml":
+            self.checks = ALL_CHECKS
+        else:
+            self.checks = OPENCLAW_CHECKS
         self.results: list[CheckResult] = []
 
+    @property
+    def config_path(self) -> Path:
+        """The directory being scanned (the state dir, or the path that was asked for)."""
+        if self.install is not None:
+            return self.install.state_dir
+        return get_clawdbot_path(self.path)
+
     def target_exists(self) -> bool:
-        return self.config_path.is_dir()
+        return self.install is not None
+
+    def not_found_message(self) -> str:
+        if self.path:
+            return f"no Clawdbot, Moltbot or OpenClaw installation found at {self.config_path}"
+        places = ", ".join(str(p) for p in searched_locations(self.environ))
+        return f"no Clawdbot, Moltbot or OpenClaw installation found. Looked in: {places}"
 
     def get_clawdbot_version(self) -> str | None:
+        if self.install is not None and self.install.kind != "legacy-yaml":
+            meta = (self.install.config or {}).get("meta")
+            version = meta.get("lastTouchedVersion") if isinstance(meta, dict) else None
+            return str(version) if version else None
         config = load_yaml_config(self.config_path / "config.yaml")
         if config:
             version = config.get("version")
@@ -28,7 +61,10 @@ class Scanner:
 
         for check in self.checks:
             try:
-                result = check.run(str(self.config_path))
+                if self.checks is OPENCLAW_CHECKS:
+                    result = check.run(self.install)
+                else:
+                    result = check.run(str(self.config_path))
                 results.append(result)
             except Exception as e:
                 results.append(
@@ -50,6 +86,10 @@ class Scanner:
             scanner_version=__version__,
             scan_timestamp=datetime.now(UTC).isoformat(),
             target_path=str(self.config_path),
+            install_kind=self.install.kind if self.install else None,
+            config_path=str(self.install.config_path)
+            if self.install and self.install.config_path
+            else None,
             clawdbot_version=self.get_clawdbot_version(),
             summary=summary,
             findings=findings,

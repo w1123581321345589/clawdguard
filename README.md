@@ -46,7 +46,7 @@ Terminal output with severity-colored findings and fix recommendations:
 
 ```
 ╭─────────────────────────────────────────────────────────────╮
-│                    ClawdGuard Scanner v0.1                   │
+│                    ClawdGuard Scanner v0.1                  │
 ╰─────────────────────────────────────────────────────────────╯
 
 [CRITICAL] Exposed Gateway

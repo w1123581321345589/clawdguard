@@ -1,10 +1,10 @@
 # ClawdGuard
 
-Security scanner for [Clawdbot](https://github.com/clawdbot/clawdbot). Finds misconfigurations and vulnerabilities in your Clawdbot installation before attackers do.
+Security scanner for AI agent runtimes. Finds misconfigurations and vulnerabilities in your agent installation before attackers do.
 
 ## Why?
 
-Clawdbot gives AI agents full system access: shell commands, file system, API calls. That's powerful, but dangerous if misconfigured. We've seen hundreds of exposed Clawdbot instances with plaintext API keys, no authentication, and world-readable configs.
+AI agents have full system access: shell commands, file system, API calls. That's powerful, but dangerous if misconfigured. Exposed instances with plaintext API keys, no authentication, and world-readable configs are everywhere.
 
 ClawdGuard scans your installation in seconds and tells you what to fix.
 
@@ -23,18 +23,18 @@ clawdguard scan --path ~/.clawdbot
 
 ## What It Checks
 
-|Check                |Severity|Description                                       |
-|---------------------|--------|--------------------------------------------------|
-|Exposed Gateway      |Critical|Gateway bound to 0.0.0.0 (accessible from network)|
-|No Authentication    |Critical|Gateway has no auth configured                    |
-|Plaintext Credentials|Critical|API keys/tokens in config files                   |
-|World-Readable Config|High    |Config files readable by all users                |
-|World-Readable Memory|High    |Memory/context files exposed                      |
-|No TLS/SSL           |High    |Gateway not using encryption                      |
-|Permissive Tools     |Medium  |Dangerous tools enabled without restrictions      |
-|No Rate Limiting     |Medium  |No rate limiting on gateway                       |
-|Exposed Logs         |Medium  |Log files with sensitive data accessible          |
-|Default Port         |Low     |Using easily-scannable default port               |
+| Check                 | Severity | Description                                        |
+|-----------------------|----------|----------------------------------------------------|
+| Exposed Gateway       | Critical | Gateway bound to 0.0.0.0 (accessible from network) |
+| No Authentication     | Critical | Gateway has no auth configured                     |
+| Plaintext Credentials | Critical | API keys/tokens in config files                    |
+| World-Readable Config | High     | Config files readable by all users                 |
+| World-Readable Memory | High     | Memory/context files exposed                       |
+| No TLS/SSL            | High     | Gateway not using encryption                       |
+| Permissive Tools      | Medium   | Dangerous tools enabled without restrictions       |
+| No Rate Limiting      | Medium   | No rate limiting on gateway                        |
+| Exposed Logs          | Medium   | Log files with sensitive data accessible           |
+| Default Port          | Low      | Using easily-scannable default port                |
 
 ## Output
 
@@ -49,7 +49,7 @@ Terminal output with severity-colored findings and fix recommendations:
   └─ Gateway bound to 0.0.0.0
   └─ Fix: Set gateway.host to '127.0.0.1' in config.yaml
 
-[CRITICAL] Plaintext Credentials  
+[CRITICAL] Plaintext Credentials
   └─ Found 3 API keys in credentials.json
   └─ Fix: Use environment variables
 

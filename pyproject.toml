@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [
-    { name = "ClawdGuard Team" }
+    { name = "Will Rose" }
 ]
 keywords = ["security", "clawdbot", "ai-agent", "scanner"]
 classifiers = [
@@ -39,10 +39,10 @@ dev = [
 clawdguard = "clawdguard.cli:app"
 
 [project.urls]
-Homepage = "https://github.com/clawdguard/clawdguard"
-Documentation = "https://github.com/clawdguard/clawdguard#readme"
-Repository = "https://github.com/clawdguard/clawdguard"
-Issues = "https://github.com/clawdguard/clawdguard/issues"
+Homepage = "https://github.com/w1123581321345589/clawdguard"
+Documentation = "https://github.com/w1123581321345589/clawdguard#readme"
+Repository = "https://github.com/w1123581321345589/clawdguard"
+Issues = "https://github.com/w1123581321345589/clawdguard/issues"
 
 [build-system]
 requires = ["hatchling"]

@@ -79,7 +79,7 @@ def print_summary(console: Console, report: ScanReport):
     
     console.print()
     console.print("[dim]Run 'clawdguard scan --help' for more options[/dim]")
-    console.print("[dim]Report issues: https://github.com/clawdguard/clawdguard[/dim]")
+    console.print("[dim]Report issues: https://github.com/w1123581321345589/clawdguard[/dim]")
 
 
 def print_report(report: ScanReport, verbose: bool = False):

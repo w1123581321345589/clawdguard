@@ -1,17 +1,19 @@
 # ClawdGuard
 
-Security scanner for AI agent runtimes. Finds misconfigurations and vulnerabilities in your agent installation before attackers do.
+Security scanner for [Clawdbot](https://github.com/openclaw/openclaw) AI agent installations. Finds misconfigurations and vulnerabilities before attackers do.
 
-## Why?
-
-AI agents have full system access: shell commands, file system, API calls. That's powerful, but dangerous if misconfigured. Exposed instances with plaintext API keys, no authentication, and world-readable configs are everywhere.
+Clawdbot gives AI agents full system access: shell commands, file system, API calls. That's powerful, but dangerous if misconfigured. Exposed instances with plaintext API keys, no authentication, and world-readable configs are common.
 
 ClawdGuard scans your installation in seconds and tells you what to fix.
 
+> Built January 2026 for the original Clawdbot layout (`~/.clawdbot/config.yaml`). The project has since been renamed OpenClaw; the newer OpenClaw config layout is not yet supported.
+
 ## Quick Start
 
+Requires Python 3.11+.
+
 ```bash
-pip install clawdguard
+pip install git+https://github.com/w1123581321345589/clawdguard
 clawdguard scan
 ```
 
@@ -36,6 +38,8 @@ clawdguard scan --path ~/.clawdbot
 | Exposed Logs          | Medium   | Log files with sensitive data accessible           |
 | Default Port          | Low      | Using easily-scannable default port                |
 
+Detected credentials are masked in all output. ClawdGuard only reads files; it never changes your installation.
+
 ## Output
 
 Terminal output with severity-colored findings and fix recommendations:
@@ -56,21 +60,40 @@ Terminal output with severity-colored findings and fix recommendations:
 Summary: 2 Critical, 1 High, 1 Medium, 0 Low
 ```
 
-## JSON Export
+## JSON Export and CI
 
 ```bash
 clawdguard scan --json > report.json
+clawdguard scan --output report.json
+clawdguard scan --min-severity high
 ```
+
+Exit codes, for use in CI pipelines:
+
+| Code | Meaning                                              |
+|------|------------------------------------------------------|
+| 0    | Pass, or medium/low findings only                    |
+| 1    | Critical or high findings                            |
+| 2    | Installation not found, or no checks could run       |
 
 ## Web Dashboard
 
-ClawdGuard includes a web dashboard for browser-based scanning:
+ClawdGuard includes a local web dashboard for browser-based scanning:
 
 ```bash
 clawdguard web
 ```
 
-Then open http://localhost:8000
+Then open http://localhost:8000. The dashboard binds to localhost only by default.
+
+## Development
+
+```bash
+git clone https://github.com/w1123581321345589/clawdguard
+cd clawdguard
+pip install -e ".[dev]"
+pytest
+```
 
 ## Coming Soon
 

@@ -21,6 +21,8 @@
             <button id="scanBtn" onclick="runScan()">Run Security Scan</button>
         </div>
 
+        <div id="scanError" class="scan-error hidden"></div>
+
         <div id="loading" class="loading hidden">
             <div class="spinner"></div>
             <p>Scanning for vulnerabilities...</p>
@@ -34,18 +36,6 @@
 
             <div class="summary" id="summary"></div>
 
-            <div id="emailCapture" class="email-capture">
-                <div class="email-capture-header">
-                    <span class="email-icon">🔔</span>
-                    <span>Get notified about new Clawdbot security threats</span>
-                </div>
-                <form id="subscribeForm" class="subscribe-form">
-                    <input type="email" id="emailInput" placeholder="you@example.com" required>
-                    <button type="submit" id="subscribeBtn">Subscribe</button>
-                </form>
-                <p class="email-note">No spam. Just security updates.</p>
-                <div id="subscribeStatus" class="subscribe-status hidden"></div>
-            </div>
 
             <div class="findings-section">
                 <h2>Security Findings</h2>
@@ -57,14 +47,23 @@
     <script>
         let currentScanData = null;
 
+        function esc(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
         async function runScan() {
             const pathInput = document.getElementById('path');
             const loading = document.getElementById('loading');
             const results = document.getElementById('results');
             const scanBtn = document.getElementById('scanBtn');
 
+            const scanError = document.getElementById('scanError');
+
             loading.classList.remove('hidden');
             results.classList.add('hidden');
+            scanError.classList.add('hidden');
             scanBtn.disabled = true;
 
             try {
@@ -75,10 +74,17 @@
                 });
 
                 const data = await response.json();
+                if (!response.ok) {
+                    scanError.textContent = (data.message || 'Scan failed') +
+                        '. Enter the path to your Clawdbot config directory above.';
+                    scanError.classList.remove('hidden');
+                    return;
+                }
                 currentScanData = data;
                 displayResults(data);
             } catch (error) {
-                alert('Error running scan: ' + error.message);
+                scanError.textContent = 'Error running scan: ' + error.message;
+                scanError.classList.remove('hidden');
             } finally {
                 loading.classList.add('hidden');
                 scanBtn.disabled = false;
@@ -93,11 +99,15 @@
             const summary = document.getElementById('summary');
             const findings = document.getElementById('findings');
 
+            const messages = {
+                PASS: 'No security issues found',
+                WARN: 'Minor security issues found',
+                FAIL: 'Security issues detected',
+                INCOMPLETE: 'No checks could run: no config files found',
+            };
             statusBanner.className = 'status-banner ' + (data.status === 'PASS' ? 'pass' : 'fail');
             statusIcon.textContent = data.status === 'PASS' ? '✓' : '✗';
-            statusText.textContent = data.status === 'PASS' 
-                ? 'No critical security issues found' 
-                : 'Security issues detected';
+            statusText.textContent = messages[data.status] || data.status;
 
             summary.innerHTML = `
                 <div class="summary-cards">
@@ -126,75 +136,26 @@
                         <span class="label">Skipped</span>
                     </div>
                 </div>
-                <p class="target-path">Scanned: ${data.target_path}</p>
+                <p class="target-path">Scanned: ${esc(data.target_path)}</p>
             `;
 
             findings.innerHTML = data.findings.map(finding => `
-                <div class="finding ${finding.passed ? 'passed' : (finding.skipped ? 'skipped' : finding.severity)}">
+                <div class="finding ${finding.passed ? 'passed' : (finding.skipped ? 'skipped' : esc(finding.severity))}">
                     <div class="finding-header">
-                        <span class="severity-badge ${finding.severity}">${finding.severity.toUpperCase()}</span>
-                        <span class="finding-title">${finding.title}</span>
+                        <span class="severity-badge ${esc(finding.severity)}">${esc(finding.severity.toUpperCase())}</span>
+                        <span class="finding-title">${esc(finding.title)}</span>
                         ${finding.passed ? '<span class="status-badge pass">PASSED</span>' : ''}
                         ${finding.skipped ? '<span class="status-badge skip">SKIPPED</span>' : ''}
                     </div>
-                    <p class="finding-description">${finding.description}</p>
-                    ${finding.recommendation ? `<p class="finding-recommendation"><strong>Fix:</strong> ${finding.recommendation}</p>` : ''}
+                    <p class="finding-description">${esc(finding.description)}</p>
+                    ${finding.recommendation ? `<p class="finding-recommendation"><strong>Fix:</strong> ${esc(finding.recommendation)}</p>` : ''}
                 </div>
             `).join('');
 
-            document.getElementById('emailCapture').classList.remove('hidden');
-            document.getElementById('subscribeForm').classList.remove('hidden');
-            document.getElementById('subscribeStatus').classList.add('hidden');
 
             results.classList.remove('hidden');
         }
 
-        document.getElementById('subscribeForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            
-            const emailInput = document.getElementById('emailInput');
-            const subscribeBtn = document.getElementById('subscribeBtn');
-            const subscribeStatus = document.getElementById('subscribeStatus');
-            const subscribeForm = document.getElementById('subscribeForm');
-            
-            const email = emailInput.value.trim();
-            if (!email) return;
-            
-            subscribeBtn.disabled = true;
-            subscribeBtn.textContent = 'Subscribing...';
-            
-            try {
-                const response = await fetch('/api/subscribe', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        email: email,
-                        scan_summary: currentScanData ? currentScanData.counts : null
-                    })
-                });
-                
-                const data = await response.json();
-                
-                subscribeForm.classList.add('hidden');
-                subscribeStatus.classList.remove('hidden');
-                
-                if (data.status === 'subscribed' || data.status === 'exists') {
-                    subscribeStatus.className = 'subscribe-status success';
-                    subscribeStatus.textContent = data.message;
-                } else {
-                    subscribeStatus.className = 'subscribe-status error';
-                    subscribeStatus.textContent = data.message;
-                    subscribeForm.classList.remove('hidden');
-                }
-            } catch (error) {
-                subscribeStatus.classList.remove('hidden');
-                subscribeStatus.className = 'subscribe-status error';
-                subscribeStatus.textContent = 'Error subscribing. Please try again.';
-            } finally {
-                subscribeBtn.disabled = false;
-                subscribeBtn.textContent = 'Subscribe';
-            }
-        });
 
         document.addEventListener('DOMContentLoaded', () => {
             runScan();

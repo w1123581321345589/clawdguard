@@ -74,6 +74,8 @@ def print_summary(console: Console, report: ScanReport):
         console.print("[bold green]Overall: PASS - No security issues found[/bold green]")
     elif summary.overall_status == "WARN":
         console.print("[bold yellow]Overall: WARN - Some issues found[/bold yellow]")
+    elif summary.overall_status == "INCOMPLETE":
+        console.print("[bold yellow]Overall: INCOMPLETE - No checks could run (no config files found)[/bold yellow]")
     else:
         console.print("[bold red]Overall: FAIL - Critical issues found[/bold red]")
     
@@ -91,7 +93,8 @@ def print_report(report: ScanReport, verbose: bool = False):
     console.print()
     
     if not report.findings:
-        console.print("[green]No security issues found![/green]")
+        if report.summary.overall_status == "PASS":
+            console.print("[green]No security issues found.[/green]")
         console.print()
     else:
         for finding in report.findings:

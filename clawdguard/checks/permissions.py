@@ -21,14 +21,22 @@ class WorldReadableConfigCheck(BaseCheck):
         
         insecure_files = []
         files_to_check = ["config.yaml", "credentials.json", "state.json"]
-        
+        files_found = 0
+
         for filename in files_to_check:
             file_path = config_dir / filename
             if file_path.exists():
+                files_found += 1
                 is_secure, perms = check_file_permissions(file_path)
                 if not is_secure:
                     insecure_files.append((filename, perms))
-        
+
+        if files_found == 0:
+            return self.make_result(
+                status="skip",
+                description="No config files found to check",
+            )
+
         if insecure_files:
             file_details = ", ".join(f"{f[0]} ({f[1]})" for f in insecure_files)
             return self.make_result(

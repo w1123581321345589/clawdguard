@@ -101,6 +101,15 @@ def test_exposed_clawdbot_install_from_january(home):
     assert "AAAAAAAAAA" not in result.output
 
 
+def test_high_only_failure_is_not_called_critical(home):
+    body = '{ gateway: { bind: "lan", auth: { mode: "token", token: "%s" } } }' % ("x" * 40)
+    make_install(home, ".openclaw", "openclaw.json", body)
+    result = runner.invoke(app, ["scan"], env={"HOME": str(home)})
+    assert result.exit_code == 1
+    assert "Overall: FAIL (high-severity issues found)" in result.output
+    assert "critical issues" not in result.output
+
+
 def test_moltbot_layout(home):
     make_install(home, ".moltbot", "moltbot.json", SECURE_OPENCLAW)
     report = json.loads(scan(home).output)

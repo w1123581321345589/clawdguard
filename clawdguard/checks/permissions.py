@@ -9,7 +9,7 @@ class WorldReadableConfigCheck(BaseCheck):
     name = "World-Readable Config"
     severity = Severity.HIGH
     description = "Config files readable by all users"
-    remediation = "Run: chmod 600 ~/.clawdbot/*"
+    remediation = "chmod 600 ~/.clawdbot/*"
 
     def run(self, config_path: str) -> CheckResult:
         config_dir = Path(config_path)
@@ -60,7 +60,7 @@ class WorldReadableMemoryCheck(BaseCheck):
     name = "World-Readable Memory"
     severity = Severity.HIGH
     description = "Memory/context files readable by all users"
-    remediation = "Run: chmod 600 ~/clawd/memory/*"
+    remediation = "chmod 600 ~/clawd/memory/*"
 
     def run(self, config_path: str) -> CheckResult:
         memory_path = expand_path("~/clawd/memory")

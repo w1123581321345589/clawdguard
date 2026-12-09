@@ -7,7 +7,7 @@ from .scanner import Scanner
 
 app = typer.Typer(
     name="clawdguard",
-    help="Security scanner for Clawdbot installations",
+    help="Security scanner for Clawdbot, Moltbot and OpenClaw installs",
     add_completion=False,
 )
 
@@ -57,9 +57,9 @@ def scan(
     ),
 ):
     """
-    Scan a Clawdbot installation for security vulnerabilities.
+    Scan a Clawdbot, Moltbot or OpenClaw install for security problems.
 
-    Exit codes: 0 = pass or warnings only, 1 = critical/high findings,
+    Exit codes: 0 = pass or warnings only, 1 = critical or high findings,
     2 = target not found or nothing could be checked.
     """
     if min_severity and min_severity.lower() not in ["critical", "high", "medium", "low"]:
@@ -127,7 +127,7 @@ def main(
     ),
 ):
     """
-    ClawdGuard - Security scanner for Clawdbot installations.
+    Security scanner for Clawdbot, Moltbot and OpenClaw installs.
     """
 
 

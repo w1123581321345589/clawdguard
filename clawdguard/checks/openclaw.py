@@ -122,7 +122,7 @@ class ConfigInstallCheck(InstallCheck):
 
 
 class PermissionInstallCheck(InstallCheck):
-    # When set, a failure's fix names the exact command, e.g. "chmod 600 ~/.openclaw/openclaw.json".
+    # When set, a failure's fix is the exact command, e.g. "chmod 600 ~/.openclaw/openclaw.json".
     chmod_mode: str | None = None
 
     def run(self, install: Install) -> CheckResult:  # type: ignore[override]
@@ -138,7 +138,7 @@ class PermissionInstallCheck(InstallCheck):
             and target
             and result.remediation == self.remediation
         ):
-            result.remediation = f"Run: chmod {self.chmod_mode} {shlex.quote(str(target))}"
+            result.remediation = f"chmod {self.chmod_mode} {shlex.quote(str(target))}"
         return result
 
     def chmod_target(self, install: Install, result: CheckResult) -> Path | None:
@@ -369,7 +369,7 @@ class ConfigPermissionsCheck(PermissionInstallCheck):
     name = "Config File Permissions"
     severity = Severity.CRITICAL
     description = "Config file can be read or changed by other users"
-    remediation = "Run: chmod 600 on the config file"
+    remediation = "Run chmod 600 on the config file"
     chmod_mode = "600"
 
     def chmod_target(self, install: Install, result: CheckResult) -> Path | None:
@@ -422,7 +422,7 @@ class StateDirPermissionsCheck(PermissionInstallCheck):
     name = "State Directory Permissions"
     severity = Severity.CRITICAL
     description = "State directory can be read or changed by other users"
-    remediation = "Run: chmod 700 on the state directory"
+    remediation = "Run chmod 700 on the state directory"
     chmod_mode = "700"
 
     def chmod_target(self, install: Install, result: CheckResult) -> Path | None:
@@ -478,7 +478,7 @@ class CredentialsPermissionsCheck(PermissionInstallCheck):
     name = "Credentials Directory Permissions"
     severity = Severity.CRITICAL
     description = "Stored OAuth credentials can be read or changed by other users"
-    remediation = "Run: chmod 700 on the credentials directory"
+    remediation = "Run chmod 700 on the credentials directory"
     chmod_mode = "700"
 
     def chmod_target(self, install: Install, result: CheckResult) -> Path | None:
@@ -518,7 +518,7 @@ class ExposedLogsCheck(PermissionInstallCheck):
     name = "Exposed Log Files"
     severity = Severity.MEDIUM
     description = "Log files can be read by other users"
-    remediation = "Run: chmod 600 on the log files"
+    remediation = "Run chmod 600 on the log files"
 
     def evaluate(self, install: Install) -> CheckResult:
         logs = inst.log_paths(install)
@@ -548,7 +548,7 @@ class WorldReadableMemoryCheck(PermissionInstallCheck):
     name = "World-Readable Memory"
     severity = Severity.HIGH
     description = "Agent memory files can be read by other users"
-    remediation = "Run: chmod 600 on the files in the workspace memory folder"
+    remediation = "Run chmod 600 on the files in the workspace memory folder"
 
     def evaluate(self, install: Install) -> CheckResult:
         memory = inst.workspace_dir(install) / "memory"
@@ -623,7 +623,7 @@ class AuthProfilesPermissionsCheck(PermissionInstallCheck):
     name = "Auth Profiles Permissions"
     severity = Severity.CRITICAL
     description = "auth-profiles.json (API keys and OAuth tokens) can be read or changed by others"
-    remediation = "Run: chmod 600 on auth-profiles.json"
+    remediation = "Run chmod 600 on auth-profiles.json"
     chmod_mode = "600"
 
     def chmod_target(self, install: Install, result: CheckResult) -> Path | None:

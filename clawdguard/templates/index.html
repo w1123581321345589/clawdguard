@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ClawdGuard - Security Scanner</title>
+    <title>ClawdGuard</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
     <div class="container">
         <header>
             <h1>ClawdGuard</h1>
-            <p class="subtitle">Security Scanner for Clawdbot and OpenClaw</p>
+            <p class="subtitle">Security scanner for Clawdbot, Moltbot and OpenClaw</p>
         </header>
 
         <div class="scan-controls">
@@ -36,7 +36,6 @@
 
             <div class="summary" id="summary"></div>
 
-
             <div class="findings-section">
                 <h2>Security Findings</h2>
                 <div id="findings"></div>
@@ -45,8 +44,6 @@
     </div>
 
     <script>
-        let currentScanData = null;
-
         const kindNames = { openclaw: 'OpenClaw', moltbot: 'Moltbot', clawdbot: 'Clawdbot' };
 
         function esc(value) {
@@ -82,7 +79,6 @@
                     scanError.classList.remove('hidden');
                     return;
                 }
-                currentScanData = data;
                 displayResults(data);
             } catch (error) {
                 scanError.textContent = 'Error running scan: ' + error.message;
@@ -102,10 +98,10 @@
             const findings = document.getElementById('findings');
 
             const messages = {
-                PASS: 'No security issues found',
-                WARN: 'Minor security issues found',
-                FAIL: 'Security issues detected',
-                INCOMPLETE: 'Checks could not run: the config is missing or unreadable',
+                PASS: 'No issues found',
+                WARN: 'Medium or low issues only',
+                FAIL: 'Critical or high issues found',
+                INCOMPLETE: 'The config is missing or unreadable, so the checks could not run',
             };
             statusBanner.className = 'status-banner ' + (data.status === 'PASS' ? 'pass' : 'fail');
             statusIcon.textContent = data.status === 'PASS' ? '✓' : '✗';
@@ -154,10 +150,8 @@
                 </div>
             `).join('');
 
-
             results.classList.remove('hidden');
         }
-
 
         document.addEventListener('DOMContentLoaded', () => {
             runScan();

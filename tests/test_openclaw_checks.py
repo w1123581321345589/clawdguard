@@ -231,7 +231,7 @@ def test_auth_profiles_permissions(tmp_path, mode, severity):
     os.chmod(profile, mode)
     r = result("auth-profiles-permissions", install)
     assert (r.status, r.severity) == ("fail", severity)
-    assert r.remediation == f"Run: chmod 600 {profile}"
+    assert r.remediation == f"chmod 600 {profile}"
 
 
 def test_private_auth_profiles_pass(tmp_path):

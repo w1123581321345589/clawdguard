@@ -17,7 +17,7 @@ SEVERITY_STYLES = {
 
 def print_header(console: Console, version: str):
     header = Panel(
-        f"[bold cyan]ClawdGuard Scanner v{version}[/bold cyan]\n[dim]Security Scanner for Clawdbot and OpenClaw[/dim]",
+        f"[bold cyan]ClawdGuard Scanner v{version}[/bold cyan]\n[dim]Security scanner for Clawdbot, Moltbot and OpenClaw[/dim]",
         box=box.ROUNDED,
         padding=(0, 2),
     )
@@ -60,16 +60,17 @@ def print_summary(console: Console, report: ScanReport):
     console.print()
 
     if summary.overall_status == "PASS":
-        console.print("[bold green]Overall: PASS - No security issues found[/bold green]")
+        console.print("[bold green]Overall: PASS (no issues found)[/bold green]")
     elif summary.overall_status == "WARN":
-        console.print("[bold yellow]Overall: WARN - Some issues found[/bold yellow]")
+        console.print("[bold yellow]Overall: WARN (medium or low issues only)[/bold yellow]")
     elif summary.overall_status == "INCOMPLETE":
-        reason = "config could not be read" if report.config_error else "no config files found"
+        reason = "the config could not be read" if report.config_error else "no config was found"
         console.print(
-            f"[bold yellow]Overall: INCOMPLETE - Checks could not run ({reason})[/bold yellow]"
+            f"[bold yellow]Overall: INCOMPLETE ({reason}, so the checks could not run)[/bold yellow]"
         )
     else:
-        console.print("[bold red]Overall: FAIL - Critical issues found[/bold red]")
+        worst = "critical" if summary.critical else "high-severity"
+        console.print(f"[bold red]Overall: FAIL ({worst} issues found)[/bold red]")
 
     console.print()
     console.print("[dim]Run 'clawdguard scan --help' for more options[/dim]")

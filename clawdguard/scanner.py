@@ -21,7 +21,7 @@ class Scanner:
         self.environ = environ
         self.min_severity = min_severity
         self.install: Install | None = discover(path, environ)
-        # Without a recognised install, fall back to the 0.1 behavior: run the
+        # Without a recognized install, fall back to the 0.1 behavior: run the
         # config.yaml checks against the path (they skip if nothing is there).
         if self.install is None or self.install.kind == "legacy-yaml":
             self.checks = ALL_CHECKS
@@ -66,7 +66,7 @@ class Scanner:
                 else:
                     result = check.run(str(self.config_path))
                 results.append(result)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 (one broken check shouldn't sink the scan)
                 results.append(
                     CheckResult(
                         id=check.id,
